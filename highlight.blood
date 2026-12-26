@@ -1,0 +1,137 @@
+namespace lumen
+
+// A file shares one bounded token buffer across both panes.
+@derive(Copy)
+priv struct Colors { start: u32 = 0, end: u32 = 0, ascii: bool = true }
+
+@derive(Copy)
+priv struct Token { start: u16, end: u16, color: u8 }
+
+priv fn language(path: str) -> view str {
+    let i = path.len()
+    while i > 0 {
+        i -= 1
+        if path.byte(i) == '/' { break }
+        if path.byte(i) == '.' {
+            let ext = path[i + 1..path.len()]
+            if ext == "go" || ext == "zig" { return "generic" }
+            return path[i + 1..path.len()]
+        }
+    }
+    ""
+}
+
+priv fn tone_color(tone: syntax.Tone) -> u8 {
+    match tone {
+        .Keyword => 5,
+        .StringLit => 3,
+        .Number => 4,
+        .Constant => 4,
+        .Type => 6,
+        .Function => 6,
+        .Property => 6,
+        .Comment => 8,
+        .Info => 6,
+        .Addition => 2,
+        .Deletion => 1,
+        _ => 0
+    }
+}
+
+priv fn scan(mut lexer: syntax.Lexer, text: str, mut scratch: Vec<syntax.Span>,
+             mut tokens: Vec<Token>) -> Colors {
+    if text.is_empty() { return Colors {} }
+    if text.len() > 4096 {
+        lexer.reset()
+        return Colors {}
+    }
+    // Git's leading space, plus or minus is outside the source language.
+    let code = text[1..text.len()]
+    syntax.lex_line(mut lexer, code, mut scratch)
+    let start = tokens.len().to_u32()
+    let ascii = true
+    let pos: u64 = 0
+    for span in scratch {
+        // A lexer boundary may fall inside a combining sequence.
+        let from = pos
+        while pos < span.end {
+            if code.byte(pos) < 128 && (pos + 1 == code.len() || code.byte(pos + 1) < 128) {
+                pos += 1
+            } else {
+                ascii = false
+                pos = std.text.cluster_bounded(code, pos, code.len()).end
+            }
+        }
+        let color = tone_color(span.tone)
+        if color != 0 && pos > from {
+            if tokens.len() == 65536 { break }
+            tokens.push(Token { start: (from + 1).to_u16(), end: (pos + 1).to_u16(), color })
+        }
+    }
+    Colors { start, end: tokens.len().to_u32(), ascii }
+}
+
+priv fn highlight(path: str, mut rows: Vec<Row>) -> Vec<Token> {
+    let lang = language(path)
+    let tokens: Vec<Token> = []
+    if syntax.lang_from_name(lang) == .Plain { return tokens }
+    let old = syntax.start(lang)
+    let new = syntax.start(lang)
+    let scratch: Vec<syntax.Span> = []
+    let bytes: u64 = 0
+    for i in 0..rows.len() {
+        if rows[i].marker {
+            if rows[i].left.starts_with("@@") { old.reset(); new.reset() }
+            continue
+        }
+        bytes += rows[i].left.len() + new_text(rows[i]).len()
+        if bytes > 524288 || tokens.len() >= 65536 { break }
+        let left = scan(mut old, rows[i].left, mut scratch, mut tokens)
+        let right = scan(mut new, new_text(rows[i]), mut scratch, mut tokens)
+        rows[i].old_colors = left
+        rows[i].new_colors = right
+    }
+    tokens
+}
+
+priv fn paint(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str,
+              tokens: Vec<Token>, colors: Colors, selected: bool) {
+    let at: u64 = 0
+    let col: u64 = 0
+    for i in colors.start.to_u64()..colors.end.to_u64() {
+        let t = tokens[i]
+        let start = t.start.to_u64()
+        let end = t.end.to_u64()
+        if colors.ascii { col = start } else {
+            col += ui.tokens.str_width_range_with(text, at, start, g.width_method, 4)
+            at = start
+        }
+        if col >= width { break }
+        let style = if selected { pen(t.color, terminal.ATTR_BOLD) } else { plain(t.color) }
+        let _ = terminal.put_str_range(mut g, x + col, y, width - col, text, start, end, style)
+    }
+}
+
+test "comments stay on their own side and cannot bleed across missing source" {
+    let rows = project("@@ -1,2 +1,2 @@\n-/* old\n+// new\n fn main() {}\n@@ -30 +30 @@\n fn other() {}\n")
+    let tokens = highlight("src/lib.rs", mut rows)
+    let grid = terminal.new_grid(64, 3)
+    let row = rows[2]
+    pane(mut grid, 0, 0, 64, 0, 2, row.left, false, 0, Edges {}, tokens, row.old_colors)
+    pane(mut grid, 0, 1, 64, 0, 2, new_text(row), false, 0, Edges {}, tokens, row.new_colors)
+    pane(mut grid, 0, 2, 64, 0, 30, rows[4].left, false, 0, Edges {}, tokens, rows[4].old_colors)
+    assert terminal.cell_style(grid, 1, 0).fg != terminal.cell_style(grid, 1, 1).fg
+    assert terminal.cell_style(grid, 1, 2).fg == terminal.cell_style(grid, 1, 1).fg
+    assert terminal.cell_style(grid, 1, 1).fg != terminal.cell_style(grid, 0, 1).fg
+}
+
+test "wide text preserves the diff sign and the column of a following number" {
+    let rows = project("@@ -0,0 +1 @@\n+\"界\" 42\n")
+    let tokens = highlight("app.blood", mut rows)
+    let grid = terminal.new_grid(16, 1)
+    pane(mut grid, 0, 0, 16, 0, 1, rows[1].right, false, 2, Edges {}, tokens, rows[1].new_colors)
+    assert terminal.cell_text(grid, 0, 0) == "+"
+    assert terminal.cell_text(grid, 2, 0) == "界"
+    assert terminal.cell_text(grid, 6, 0) == "4"
+    assert terminal.cell_style(grid, 6, 0).fg != terminal.cell_style(grid, 0, 0).fg
+}

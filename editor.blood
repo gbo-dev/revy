@@ -1,0 +1,114 @@
+namespace lumen
+
+priv fn editor_name() -> str needs { std.sys.Env } {
+    for key in ["LUMEN_EDITOR", "VISUAL", "EDITOR"] {
+        if std.sys.Env.var(key) is .Some(value) {
+            if !value.trim().is_empty() { return value.clone() }
+        }
+    }
+    "vi"
+}
+
+// A hunk header opens the first working-tree line in that hunk.
+// For an unpaired deletion prefer the following line when distances tie.
+priv fn edit_line(rows: Vec<Row>, cursor: u64) -> u64 {
+    if rows[cursor].left.starts_with("@@") {
+        for i in (cursor + 1)..rows.len() {
+            if rows[i].left.starts_with("@@") { break }
+            if rows[i].new_line > 0 { return rows[i].new_line }
+        }
+    }
+    for d in 0..rows.len() {
+        if cursor + d < rows.len() && rows[cursor + d].new_line > 0 {
+            return rows[cursor + d].new_line
+        }
+        if d <= cursor && rows[cursor - d].new_line > 0 {
+            return rows[cursor - d].new_line
+        }
+    }
+    1
+}
+
+priv fn launch(path: str, line: u64) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let target = "."
+    for part in path.split("/") {
+        if part == ".." || part == "." || part.is_empty() { return "Invalid file path" }
+        target.push("/")
+        target.push(part)
+        let info = std.sys.Fs.lstat(target) catch {
+            std.sys.IoError { .. } => { return "File unavailable in working tree" }
+        }
+        if info.kind == .Symlink { return "Cannot edit through a symlink" }
+        if target.len() == path.len() + 2 && info.kind != .File { return "Expected a regular file" }
+    }
+    let name = editor_name()
+    let args: Vec<str> = if name == "code" || name.ends_with("/code") {
+        [name.clone(), "--wait", "--goto", "$target:$line"]
+    } else {
+        [name.clone(), "+$line", target.clone()]
+    }
+    let argv: Vec<std.bytes.Bytes> = []
+    for arg in args {
+        let word = std.bytes.Bytes.new()
+        word.push_str(arg)
+        argv.push(move word)
+    }
+    let command = std.sys.RawCommand { argv: move argv, cwd: "" }
+    let options = std.sys.SpawnOptions {
+        stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true
+    }
+    let status = std.sys.run_raw_inherit(command, options) catch {
+        std.sys.IoError { .. } => { return "Cannot launch editor. Check LUMEN_EDITOR" }
+    }
+    if status == (std.sys.Exit.Code { code: 0 }) { "" } else { "Editor exited unsuccessfully" }
+}
+
+priv fn refreshed(s: Review, line: u64) -> Review needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let files = list_files()?
+    let next = Review { files: move files, focus: s.focus, help: s.help }
+    if next.files.is_empty() { return next }
+    next.file = std.num.min(s.file, next.files.len() - 1)
+    for i in 0..next.files.len() {
+        if next.files[i].path == s.files[s.file].path { next.file = i; break }
+    }
+    load(mut next)?
+    if next.files[next.file].path != s.files[s.file].path { return next }
+
+    let current = s.rows[s.cursor]
+    if s.cursor < next.rows.len() && next.rows[s.cursor].old_line == current.old_line
+        && next.rows[s.cursor].new_line == current.new_line && next.rows[s.cursor].left == current.left {
+        next.cursor = s.cursor
+    } else {
+        let distance = std.u64.MAX
+        for i in 0..next.rows.len() {
+            let n = next.rows[i].new_line
+            if n == 0 { continue }
+            let delta = if n > line { n - line } else { line - n }
+            if delta < distance { next.cursor = i; distance = delta }
+            if delta == 0 { break }
+        }
+    }
+    let offset = s.cursor - s.top
+    next.top = if next.cursor > offset { next.cursor - offset } else { 0 }
+    next
+}
+
+priv fn edit_current(mut s: Review) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let line = edit_line(s.rows, s.cursor)
+    let notice = launch(s.files[s.file].path, line)
+    let next = refreshed(s, line) catch {
+        std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; return },
+        std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; return }
+    }
+    s = move next
+    s.notice = move notice
+}
+
+test "edit targets working-tree lines across deletions and hunk gaps" {
+    let rows = project("@@ -8,4 +8,2 @@\n a\n-b\n-c\n d\n@@ -42 +40 @@\n-x\n+y\n")
+    assert edit_line(rows, 1) == 8
+    assert edit_line(rows, 2) == 8
+    assert edit_line(rows, 3) == 9
+    assert edit_line(rows, 5) == 40
+    assert edit_line(rows, 6) == 40
+}

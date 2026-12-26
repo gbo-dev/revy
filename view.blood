@@ -1,0 +1,159 @@
+namespace lumen
+
+priv fn pen(color: u8, attr: terminal.Attr) -> terminal.Style {
+    let fg: terminal.Color = if color == 0 { .Default } else { .Ansi { idx: color } }
+    terminal.Style { fg, bg: .Default, attr }
+}
+
+priv fn plain(color: u8) -> terminal.Style {
+    pen(color, terminal.Attr { bits: 0 })
+}
+
+priv fn put(mut grid: terminal.Grid, x: u64, y: u64, width: u64, text: str, style: terminal.Style) {
+    let _ = terminal.put_str_clipped(mut grid, x, y, width, text, style)
+}
+
+@derive(Copy)
+priv struct Edges { prefix: u64 = 0, suffix: u64 = 0 }
+
+// Compare only short visible pairs. Leave complex graphemes to the terminal renderer.
+priv fn shared_edges(a: str, b: str) -> Edges {
+    let n = std.num.min(a.len(), b.len())
+    let longest = std.num.max(a.len(), b.len())
+    if n < 3 || longest > 512 { return Edges {} }
+    let first: u64 = 1
+    while first < n && a.byte(first) == b.byte(first) { first += 1 }
+    let tail: u64 = 0
+    while tail < n - first && a.byte(a.len() - tail - 1) == b.byte(b.len() - tail - 1) {
+        tail += 1
+    }
+    if (first - 1 + tail) * 2 < longest - 1 { return Edges {} }
+    for i in 0..a.len() { if a.byte(i) >= 128 { return Edges {} } }
+    for i in 0..b.len() { if b.byte(i) >= 128 { return Edges {} } }
+    Edges { prefix: first, suffix: tail }
+}
+
+priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
+             line: u64, text: str, selected: bool, color: u8, edges: Edges, tokens: Vec<Token>, colors: Colors) {
+    if text.is_empty() { return }
+    let ink = if selected { pen(color, terminal.ATTR_BOLD) } else { plain(color) }
+    if gutter > 0 && line > 0 {
+        let number = if selected { pen(6, terminal.ATTR_REVERSE) }
+                     else if color != 0 { plain(color) } else { pen(0, terminal.ATTR_DIM) }
+        let _ = terminal.put_u64(mut g, x, y, gutter, line, number)
+    }
+    let inset = if gutter > 0 { gutter + 1 } else { 0 }
+    put(mut g, x + inset, y, width - inset, text, ink)
+    paint(mut g, x + inset, y, width - inset, text, tokens, colors, selected)
+    let stop = text.len() - edges.suffix
+    if edges.prefix > 0 && edges.prefix < stop && inset + edges.prefix < width {
+        let start = inset + edges.prefix
+        put(mut g, x + start, y, width - start, text[edges.prefix..stop], pen(color, terminal.ATTR_REVERSE))
+    }
+}
+
+@derive(Copy)
+priv struct Frame {
+    cols: u64 = 0
+    rows: u64 = 0
+    sidebar: u64 = 0
+    top: u64 = 0
+    cursor: u64 = 0
+}
+
+priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
+    let w = screen.cols.to_u64()
+    let h = screen.rows.to_u64()
+    if h < 3 || w < 20 { terminal.clear(mut screen.grid); last = Frame {}; return }
+    let sidebar: u64 = if w >= 100 && !s.focus { std.num.min(34, w / 5) } else { 0 }
+    let mid = sidebar + (w - sidebar) / 2
+    let gutter: u64 = if mid - sidebar > s.gutter + 9 { s.gutter } else { 0 }
+    let muted = pen(0, terminal.ATTR_DIM)
+    let accent = pen(6, terminal.ATTR_BOLD)
+    let mark = pen(6, terminal.ATTR_REVERSE)
+    let height = h - 2
+    if s.cursor < s.top { s.top = s.cursor }
+    if s.cursor >= s.top + height { s.top = s.cursor + 1 - height }
+    if s.top + height > s.rows.len() {
+        s.top = if s.rows.len() > height { s.rows.len() - height } else { 0 }
+    }
+    // A stationary viewport only needs the old and new cursor rows and the footer.
+    let same_layout = last.cols == w && last.rows == h && last.sidebar == sidebar
+    let stationary = same_layout && last.top == s.top
+    let previous = last.cursor
+    last = Frame { cols: w, rows: h, sidebar, top: s.top, cursor: s.cursor }
+    if same_layout {
+        terminal.clear_rect(mut screen.grid, ui.tokens.Area.new(0, screen.rows - 1, screen.cols, 1), plain(0))
+    } else {
+        terminal.clear(mut screen.grid)
+        let stats = "+${s.added}  -${s.removed}"
+        let reserve = if w > stats.len() + 28 { stats.len() + 3 } else { 0 }
+        if sidebar > 0 {
+            put(mut screen.grid, 1, 0, sidebar - 2, "FILES  ${s.file + 1}/${s.files.len()}", accent)
+        }
+        let _ = terminal.put_str_fit(mut screen.grid, sidebar + 1, 0, w - sidebar - reserve - 1,
+                                     s.files[s.file].label, pen(0, terminal.ATTR_BOLD), .Middle)
+        if reserve > 0 {
+            let plus = "+${s.added}"
+            put(mut screen.grid, w - reserve + 1, 0, plus.len(), plus, plain(2))
+            put(mut screen.grid, w - reserve + 3 + plus.len(), 0, reserve, "-${s.removed}", plain(1))
+        }
+    }
+    let start = if s.file >= height { s.file + 1 - height } else { 0 }
+    for i in 0..height {
+        let y = i + 1
+        if stationary && s.top + i != s.cursor && s.top + i != previous { continue }
+        if same_layout {
+            let area = ui.tokens.Area.new(sidebar.to_u16(), y.to_u16(), (w - sidebar).to_u16(), 1)
+            terminal.clear_rect(mut screen.grid, area, plain(0))
+        } else if sidebar > 0 {
+            put(mut screen.grid, sidebar - 1, y, 1, "│", muted)
+            if start + i < s.files.len() {
+                let f = s.files[start + i]
+                let current = start + i == s.file
+                if current { put(mut screen.grid, 0, y, 1, "›", accent) }
+                if f.fresh { put(mut screen.grid, 1, y, 1, "+", plain(2)) }
+                let style = if current { mark } else { plain(0) }
+                if f.label.len() <= sidebar - 5 {
+                    put(mut screen.grid, 3, y, sidebar - 5, f.label, style)
+                } else {
+                    let _ = terminal.put_str_fit(mut screen.grid, 3, y, sidebar - 5, f.label, style, .Middle)
+                }
+            }
+        }
+        let idx = s.top + i
+        if idx >= s.rows.len() { continue }
+        let row = s.rows[idx]
+        let active = idx == s.cursor
+        if active { put(mut screen.grid, sidebar, y, 1, "›", accent) }
+        if row.marker {
+            put(mut screen.grid, sidebar + 2, y, w - sidebar - 2, row.left, if active { mark } else { plain(6) })
+        } else {
+            let edges = shared_edges(row.left, row.right)
+            pane(mut screen.grid, sidebar + 1, y, mid - sidebar - 2, gutter, row.old_line,
+                 row.left, active, if row.left.starts_with("-") { 1 } else { 0 }, edges, s.tokens, row.old_colors)
+            put(mut screen.grid, mid, y, 1, "│", if active { accent } else { muted })
+            pane(mut screen.grid, mid + 1, y, w - mid - 1, gutter, row.new_line,
+                 new_text(row), active, if row.right.starts_with("+") { 2 } else { 0 }, edges, s.tokens, row.new_colors)
+        }
+    }
+    if !s.notice.is_empty() {
+        put(mut screen.grid, 0, h - 1, w, s.notice, plain(3))
+        return
+    }
+    let status = if s.help && w < 86 { " j/k  J/K  ^h/l  gg/G  e  z  ?  q" }
+                 else if s.help { " j/k move   J/K hunk   Ctrl-h/l file   gg/G ends   e edit   z focus   ? hide   q quit" }
+                 else if w < 70 { " ${s.cursor + 1}/${s.rows.len()}   ? keys   q quit" }
+                 else { " ${s.file + 1}/${s.files.len()} files    ${s.cursor + 1}/${s.rows.len()} rows    e edit   z focus   ? keys   q quit" }
+    put(mut screen.grid, 0, h - 1, w, status, muted)
+}
+
+test "emphasis excludes the diff sign and shared code" {
+    let old = "-return before + 1"
+    let new = "+return after + 1"
+    let edges = shared_edges(old, new)
+    assert old[edges.prefix..old.len() - edges.suffix] == "before"
+    assert new[edges.prefix..new.len() - edges.suffix] == "after"
+    assert shared_edges("-abc", "+xyz").prefix == 0
+    assert shared_edges("-café", "+cafè").prefix == 0
+}

@@ -1,0 +1,73 @@
+namespace lumen
+
+pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
+    provide { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+        let files = list_files()?
+        if files.is_empty() { std.sys.Stdio.write_out("No changes\n")?; return 0 }
+        let s = Review { files: move files }
+        load(mut s)?
+        loop {
+            match interact(mut s)? {
+                .Quit => { return 0 }
+                .Error => { return 1 }
+                .Edit => {
+                    edit_current(mut s)
+                    if s.files.is_empty() {
+                        std.sys.Stdio.write_out("No changes\n")?
+                        return 0
+                    }
+                }
+            }
+        }
+    }
+}
+
+@derive(Copy)
+priv enum Action { Quit, Edit, Error }
+
+// Leaving this scope restores the terminal before another process takes over.
+priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let host = terminal.Host.open_options(terminal.HostOptions { mouse: false, kitty: false, probes: false })
+    defer { let _ = terminal.Host.close(move host) }
+    if !host.is_tty() { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
+    let size = host.size()
+    let screen = terminal.Screen.from_caps(terminal.caps_from_env(), ui.tokens.Theme.Dark, size.ws_col, size.ws_row)
+    let buf: [u8; 4096] = [0; 4096]
+    let rev: u64 = 0
+    let last = Frame {}
+    loop {
+        rev += 1
+        draw(mut s, mut screen, mut last)
+        let n = screen.present(rev)
+        if !host.show(mut screen, n) { return .Error }
+        let count = host.read(screen.wait_deadline(0), mut buf)
+        if count < 0 { return .Error }
+        screen.keys_from_host(host)
+        loop {
+            let ev = screen.read_event(buf[0..count.to_u64()])
+            if ev is .None { break }
+            if ev is .Resize { .. } { last = Frame {} }
+            if ev is .Key { code, mods, kind, .. } {
+                if kind == terminal.KEY_RELEASE { continue }
+                // Blood decodes both BS and DEL as Backspace. Only BS is Ctrl-H.
+                let at = screen.keys.at
+                let bs = code == terminal.KEY_BACKSPACE && mods == 0 && at > 0
+                    && screen.rx.view_of()[at - 1] == 8
+                let motion = if bs || (mods == terminal.MOD_CTRL && code == 'h') {
+                    PREV_FILE
+                } else if mods == terminal.MOD_CTRL && code == 'l' {
+                    NEXT_FILE
+                } else if mods == 0 || mods == terminal.MOD_SHIFT { code } else { 0 }
+                s.notice = ""
+                if motion == 'q' { return .Quit }
+                if motion == 'e' {
+                    s.pending_g = false
+                    return .Edit
+                }
+                let before = s.file
+                navigate(mut s, motion)
+                if before != s.file { load(mut s)?; last = Frame {} }
+            }
+        }
+    }
+}

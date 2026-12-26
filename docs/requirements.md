@@ -1,0 +1,18 @@
+# Review requirements
+
+Keep the review local. Use Git for change discovery and patch generation. Preserve both source coordinates, escape terminal controls and keep inline change emphasis visible.
+
+Run `just verify` on an otherwise idle development machine with Python 3 and a warm filesystem cache. Every limit is a hard gate. A failure deserves investigation before changing a budget.
+
+| Metric | Limit |
+| --- | ---: |
+| First useful frame, median of five launches | 50 ms |
+| Scroll response, p99 of 200 keys | 4 ms |
+| CPU time, 200 keys plus launch, two file switches and shutdown | 150 ms |
+| Peak resident memory | 24 MiB |
+| Idle terminal writes over one second | 0 |
+| Executable | 2 MiB |
+
+The harness runs plain text and Rust separately. Each uses a 120 by 36 terminal, a 2,000-line replacement and 31 untracked files. Launch includes Git and ends at the footer. Scroll latency ends at the first response byte. CPU and peak RSS use the operating system's child resource accounting for the viewer, which may include Git descendants. Idle output checks for redraws. The event loop must block while idle.
+
+Navigation must allocate zero heap objects during state transitions. Blood enforces this budget in the test wrapper. Test navigation across every file, row, pending prefix and supported motion in a small review. Check patch projection, control escaping and real terminal output. These bounded checks leave larger inputs and external Git behavior outside the model. Add a corresponding invariant when introducing a new motion or review state.
