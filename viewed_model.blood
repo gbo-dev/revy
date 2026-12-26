@@ -1,0 +1,91 @@
+namespace revy
+
+// One path, two distinct patch identities, and either no saved mark or one identity.
+// The oracle remembers the last successful toggle independently of the stored bytes.
+@derive(Copy, Eq, Hash)
+priv struct Progress {
+    patch: u8 = 1
+    saved: u8 = 0
+    expected: u8 = 0
+    pending: bool = false
+    mark: Mark = .Unread
+}
+
+@derive(Copy, Eq, Hash)
+priv enum Change { Toggle, Replace, Reopen, Load }
+
+@derive(Copy)
+priv struct ViewedModel {}
+
+priv fn transition(s: Progress, action: Change) -> Progress needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let patch = if action == .Replace { 3 - s.patch } else { s.patch }
+    let file = File { path: "review.go", label: "review.go", fresh: false, mark: s.mark }
+    let r = Review { files: [move file], dir: "/state", patch_id: "$patch" }
+    let path = "/state/${fingerprint("review.go")}"
+    if s.saved != 0 {
+        std.sys.Fs.make_dir_all(r.dir)?
+        std.sys.Fs.write_atomic(path, "${s.saved}")?
+    }
+    let expected = s.expected
+    match action {
+        .Toggle => {
+            toggle_viewed(mut r)?
+            expected = if s.expected == patch { 0 } else { patch }
+        }
+        .Reopen => {
+            r.files[0].mark = .Unread
+            restore_marks(mut r)?
+        }
+        _ => {
+            let mark = read_mark(r.dir, r.files[0], r.patch_id)?
+            r.files[0].mark = mark
+        }
+    }
+    let saved: u8 = 0
+    if std.sys.Fs.exists(path)? {
+        let data = std.sys.Fs.read_text(path)?
+        saved = if data == "1" { 1 } else if data == "2" { 2 } else { 3 }
+    }
+    let pending = action == .Reopen && expected != 0
+    Progress { patch, saved, expected, pending, mark: r.files[0].mark }
+}
+
+impl verify.Model<Progress, Change> for ViewedModel {
+    fn init(_m: Self, mut out: Vec<Progress>) { out.push(Progress {}) }
+    fn actions(_m: Self, s: Progress, mut out: Vec<Change>) {
+        out.push(.Load)
+        out.push(.Replace)
+        out.push(.Reopen)
+        if !s.pending { out.push(.Toggle) }
+    }
+    fn step(_m: Self, s: Progress, action: Change) -> Option<Progress> {
+        provide { std.sys.MemFs } {
+            let next = transition(s, action) catch {
+                std.sys.IoError { .. } => { return .None },
+                std.Malformed { .. } => { return .None }
+            }
+            .Some(next)
+        }
+    }
+    fn check(_m: Self, s: Progress, mut broken: Vec<verify.FailureId>) {
+        if s.saved != s.expected {
+            broken.push(verify.FailureId.invariant("persist", .Custom("wrong saved patch")))
+        }
+        let correct: Mark = if s.pending { .Pending } else if s.expected == 0 { .Unread } else if s.expected == s.patch { .Viewed } else { .Changed }
+        if s.mark != correct {
+            broken.push(verify.FailureId.invariant("review", .Custom("incorrect viewed mark")))
+        }
+    }
+}
+
+impl verify.Named<Change> for ViewedModel {
+    fn action_name(_m: Self, action: Change) -> str {
+        match action { .Toggle => "toggle", .Replace => "replace", .Reopen => "reopen", .Load => "load" }
+    }
+}
+
+test "viewed marks remain consistent across arbitrary edits, toggles and restarts" {
+    let spec = verify.spec<ViewedModel, Progress, Change>(ViewedModel {})
+    let proof = spec.try_explore(.{ name: "viewed" }).verdict
+    proof.assert_proved()
+}

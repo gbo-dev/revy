@@ -1,6 +1,6 @@
 namespace revy
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 priv enum Mark { Unread, Pending, Viewed, Changed }
 
 // Local cache identity only. No secret material or repository content is stored.
