@@ -1,6 +1,8 @@
 # Revy
 
-Review local Git changes side by side in your terminal. Jump between hunks, open a line in your editor and return to the refreshed diff.
+Review local Git changes side by side in your terminal. Mark files as viewed and spot later edits without rereading every patch. Jump to your editor and return to the refreshed diff.
+
+[Performance targets](docs/requirements.md) include a 50 ms median first frame and 4 ms p99 scrolling on the benchmark workload.
 
 | Task | Keys |
 | --- | --- |

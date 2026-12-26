@@ -2,7 +2,9 @@
 
 Support Go source highlighting without requiring Go at runtime. Keep the review local. Use Git for change discovery and patch generation. Preserve both source coordinates, escape terminal controls and keep inline change emphasis visible.
 
-Run `just verify` on an otherwise idle development machine with Python 3 and a warm filesystem cache. Every limit is a hard gate. A failure deserves investigation before changing a budget.
+Fast startup makes short reviews worthwhile. Scrolling should keep up with held keys, and an open review should leave CPU and memory available for the editor and build.
+
+Run `just verify` on an otherwise idle development machine with Python 3 and a warm filesystem cache. The [benchmark](../perf.py) enforces these limits. A failure deserves investigation before changing a budget.
 
 | Metric | Limit |
 | --- | ---: |
@@ -15,7 +17,7 @@ Run `just verify` on an otherwise idle development machine with Python 3 and a w
 
 The harness runs plain text, Rust and Go separately. Each uses a 120 by 36 terminal, a 2,000-line replacement and 31 untracked files. Launch includes Git and ends at the footer. Scroll latency ends at the first response byte. CPU and peak RSS use the operating system's child resource accounting for the viewer, which may include Git descendants. Idle output checks for redraws. The event loop must block while idle.
 
-Navigation must allocate zero heap objects during state transitions. Blood enforces this budget in the test wrapper. Test navigation across every file, row, pending prefix and supported motion in a small review. Check patch projection, control escaping and real terminal output. These bounded checks leave larger inputs and external Git behavior outside the model. Add a corresponding invariant when introducing a new motion or review state.
+Navigation must allocate zero heap objects during state transitions. Blood enforces this budget in the test wrapper. Test navigation across every file, row, pending prefix and supported motion in a small review. Check patch projection, control escaping and real terminal output. These bounded checks leave larger inputs and external Git behavior outside the model. See the [verification plan](plan.md#formal-verification-after-the-core-features-settle) for future model checks.
 
 ## Verification scope
 
