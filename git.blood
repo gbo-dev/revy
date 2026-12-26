@@ -1,0 +1,105 @@
+namespace revy
+
+// A group keeps Git's helpers within the lifetime of the review operation.
+priv fn start_git(cmd: std.sys.Command) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stdin = .Null
+    std.sys.spawn_io(cmd, opts)?
+}
+
+// Drain both pipes before closing. A helper can outlive Git and keep a pipe open.
+// A continuously writing child must yield to the keyboard as well as a silent one.
+priv fn collect(mut child: std.sys.IoChild, mut io: Console) -> std.sys.Output needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError } {
+    let out = std.bytes.Bytes.new()
+    let err = std.bytes.Bytes.new()
+    let stdout_done = false
+    let stderr_done = false
+    let start = io.host.now()
+    let check = start + GIT_SLICE
+    let shown = false
+    loop {
+        if !stdout_done {
+            stdout_done = (child.read_stdout_within(mut out, GIT_SLICE) catch {
+                std.sys.IoError { kind: .TimedOut, .. } => 1,
+                _ => ?
+            }) == 0
+        } else if !stderr_done {
+            stderr_done = (child.read_stderr_within(mut err, GIT_SLICE) catch {
+                std.sys.IoError { kind: .TimedOut, .. } => 1,
+                _ => ?
+            }) == 0
+        } else if child.wait_within(GIT_SLICE)? is .Some(status) {
+            return std.sys.Output { status, stdout: out.into_str_lossy(), stderr: err.into_str_lossy() }
+        }
+        let now = io.host.now()
+        if now >= check && io.host.is_tty() {
+            check = now + GIT_SLICE
+            if !shown && now - start >= 100_000_000 { show_busy(mut io); shown = true }
+            if interrupted(mut io) { fail std.sys.io_of(std.os.EINTR, "git") }
+        }
+    }
+}
+
+priv const GIT_SLICE: u64 = 16_000_000
+
+priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let result = collect(mut child, mut io) catch {
+        std.sys.IoError { kind, path } => { child.abort(); fail std.sys.io(kind, path) }
+    }
+    let _ = child.close_exit()?
+    let status = result.status
+    if status != (std.sys.Exit.Code { code: 0 }) && !(fresh && status == (std.sys.Exit.Code { code: 1 })) {
+        fail std.sys.Nonzero { output: move result }
+    }
+    result.stdout
+}
+
+priv fn list_files(c: Comparison, mut io: Console) -> Vec<File> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let tracked = std.sys.command("git")
+    tracked.args = diff_args(c)
+    tracked.args.push("--name-only")
+    tracked.args.push("-z")
+    tracked.args.push(c.rev.clone())
+    tracked.args.push("--")
+    let first = start_git(tracked)?
+    let files: Vec<File> = []
+    if c.worktree {
+        let others = std.sys.command("git")
+        others.args = ["ls-files", "-z", "--others", "--exclude-standard", "--"]
+        let second = start_git(others) catch {
+            std.sys.IoError { kind, path } => { first.abort(); fail std.sys.io(kind, path) }
+        }
+        let names = finish_git(move first, mut io, false) catch {
+            std.sys.IoError { kind, path } => { second.abort(); fail std.sys.io(kind, path) },
+            std.sys.Nonzero { output } => { second.abort(); fail std.sys.Nonzero { output: move output } }
+        }
+        add_files(mut files, names, false)
+        add_files(mut files, finish_git(move second, mut io, false)?, true)
+    } else {
+        add_files(mut files, finish_git(move first, mut io, false)?, false)
+    }
+    files
+}
+
+priv fn add_files(mut files: Vec<File>, names: str, fresh: bool) {
+    for p in names.split("\x00") {
+        if !p.is_empty() { files.push(File { path: p.clone(), label: terminal.sanitize_visible(p), fresh }) }
+    }
+}
+
+priv fn patch_for(f: File, comparison: Comparison, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let args = diff_args(comparison)
+    args.push("--full-index")
+    if f.fresh {
+        args.push("--no-index")
+        args.push("--")
+        args.push("/dev/null")
+    } else {
+        args.push(comparison.rev.clone())
+        args.push("--")
+    }
+    args.push(f.path.clone())
+    let cmd = std.sys.command("git")
+    cmd.args = move args
+    finish_git(start_git(cmd)?, mut io, f.fresh)?
+}

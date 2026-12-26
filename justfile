@@ -34,7 +34,7 @@ perf: build
     python3 perf.py
 
 # Run correctness checks and enforce the performance requirements.
-verify: check perf editor-test viewed-test refresh-test
+verify: check perf editor-test viewed-test refresh-test cancel-test
 
 # Check terminal handoff, line targeting, refresh and editor failure.
 editor-test: build
@@ -56,3 +56,7 @@ refresh-test: build
 # Profile launch, navigation and file switching separately on a Go fixture.
 profile: build
     python3 perf.py --profile
+
+# Interrupt stalled Git groups and verify the previous patch remains usable.
+cancel-test: build
+    python3 -B cancel_test.py

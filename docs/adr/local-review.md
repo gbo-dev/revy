@@ -1,6 +1,6 @@
 # Local review pipeline
 
-Use Git to list changes and generate one patch at a time. This keeps Git semantics and avoids linking a second Git implementation. The cost is synchronous subprocess latency when changing files.
+Use Git to list changes and generate one patch at a time. This keeps Git semantics and avoids linking a second Git implementation. Each Git read owns a process group so cancellation stops helpers too. Check for input while draining output and waiting for exit. Publish a patch only after a successful read so cancellation cannot pair a new filename with the previous diff.
 
 Project each hunk into rows carrying old and new source coordinates. Keep the terminal and editor separate from patch parsing. Editor handoff releases the terminal and restores the review by path and source line. Highlighting consumes sanitized source and has a fixed budget per patch.
 

@@ -36,44 +36,6 @@ priv struct Review {
     gutter: u64 = 3
 }
 
-priv fn git(move args: Vec<str>, fresh: bool) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let cmd = std.sys.command("git")
-    cmd.args = move args
-    let out = std.sys.Process.run(cmd) catch {
-        std.sys.Nonzero { output } => {
-            if fresh && output.status == (std.sys.Exit.Code { code: 1 }) { output } else { fail std.sys.Nonzero { output: move output } }
-        },
-        _ => ?
-    }
-    out.stdout
-}
-
-priv fn list_files(c: Comparison) -> Vec<File> needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let files: Vec<File> = []
-    let tracked = std.sys.command("git")
-    tracked.args = diff_args(c)
-    tracked.args.push("--name-only")
-    tracked.args.push("-z")
-    tracked.args.push(c.rev.clone())
-    tracked.args.push("--")
-    let commands: Vec<std.sys.Command> = [move tracked]
-    if c.worktree {
-        let others = std.sys.command("git")
-        others.args = ["ls-files", "-z", "--others", "--exclude-standard", "--"]
-        commands.push(move others)
-    }
-    let results = std.sys.run_batch(commands, 2)?
-    for i in 0..results.len() {
-        if results[i].status != (std.sys.Exit.Code { code: 0 }) {
-            fail std.sys.Nonzero { output: results[i].clone() }
-        }
-        for p in results[i].stdout.split("\x00") {
-            if !p.is_empty() { files.push(File { path: p.clone(), label: terminal.sanitize_visible(p), fresh: i == 1 }) }
-        }
-    }
-    files
-}
-
 // Git omits the count for a one-line range. Only the start sets the gutter.
 priv fn range_start(field: str) -> u64 {
     if field.len() < 2 { return 0 }
@@ -132,24 +94,9 @@ priv fn project(patch: str) -> Vec<Row> {
     rows
 }
 
-priv fn load(mut s: Review) needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError, std.sys.Nonzero } {
-    let patch = patch_for(s.files[s.file], s.comparison)?
+priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let patch = patch_for(s.files[s.file], s.comparison, mut io)?
     display_patch(mut s, patch, project(patch))
-}
-
-priv fn patch_for(f: File, comparison: Comparison) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let args = diff_args(comparison)
-    args.push("--full-index")
-    if f.fresh {
-        args.push("--no-index")
-        args.push("--")
-        args.push("/dev/null")
-    } else {
-        args.push(comparison.rev.clone())
-        args.push("--")
-    }
-    args.push(f.path.clone())
-    git(move args, f.fresh)?
 }
 
 priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { std.sys.Fs } {

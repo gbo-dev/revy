@@ -22,6 +22,7 @@ python3 perf.py
 python3 -B editor_test.py
 python3 -B viewed_test.py
 python3 -B refresh_test.py
+python3 -B cancel_test.py
 mkdir -p ~/.local/bin
 install -m 755 revy ~/.local/bin/revy
 ```

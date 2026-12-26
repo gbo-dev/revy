@@ -87,7 +87,7 @@ priv fn seek(mut s: Review, back: bool) {
 }
 
 // Read at most one patch between input polls. Leave the displayed review intact until a hit.
-priv fn scan_next(mut s: Review) needs { std.sys.Process, std.sys.Fs } {
+priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let d = s.search.distance
     let back = s.search.back
     s.search.distance = 0
@@ -97,7 +97,7 @@ priv fn scan_next(mut s: Review) needs { std.sys.Process, std.sys.Fs } {
         return
     }
     let file = (s.file + (if back { s.files.len() - d } else { d })) % s.files.len()
-    let patch = patch_for(s.files[file], s.comparison) catch {
+    let patch = patch_for(s.files[file], s.comparison, mut io) catch {
         std.sys.IoError { .. } => { s.notice = "Search stopped at unreadable file"; return },
         std.sys.Nonzero { .. } => { s.notice = "Git search failed"; return }
     }
@@ -109,7 +109,7 @@ priv fn scan_next(mut s: Review) needs { std.sys.Process, std.sys.Fs } {
     } else { s.search.distance = d + 1 }
 }
 
-priv fn prompt_key(mut s: Review, code: u32, mods: u8) needs { std.sys.Process, std.sys.Fs } {
+priv fn prompt_key(mut s: Review, code: u32, mods: u8, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let files = s.search.prompt == .Files
     if code == terminal.KEY_ESCAPE || (mods == terminal.MOD_CTRL && code == 'c') {
         s.search.prompt = .Closed
@@ -119,7 +119,7 @@ priv fn prompt_key(mut s: Review, code: u32, mods: u8) needs { std.sys.Process, 
             if s.search.choices.is_empty() { s.notice = "No matching files"; return }
             let file = s.search.choices[s.search.selected].file
             if file == s.file { return }
-            let patch = patch_for(s.files[file], s.comparison) catch {
+            let patch = patch_for(s.files[file], s.comparison, mut io) catch {
                 std.sys.IoError { .. } => { s.notice = "Cannot open file"; return },
                 std.sys.Nonzero { .. } => { s.notice = "Git unavailable"; return }
             }

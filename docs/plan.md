@@ -1,12 +1,8 @@
 # Review plan
 
-## Next
-
-- Make expensive Git reads cancellable and keep the last usable review on failure.
-
 ## Limitations
 
-Git reads are synchronous. Long lines clip, renames appear as removal and addition, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
+Patch parsing and syntax highlighting run on the UI thread. Long lines clip, renames appear as removal and addition, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
 
 ## Formal verification after the core features settle
 

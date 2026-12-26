@@ -123,6 +123,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     // A stationary viewport only needs the old and new cursor rows and the footer.
     let same_layout = last.cols == w && last.rows == h && last.sidebar == sidebar
     let stationary = same_layout && last.top == s.top
+    let old_top = last.top
     let previous = last.cursor
     last = Frame { cols: w, rows: h, sidebar, top: s.top, cursor: s.cursor }
     if same_layout {
@@ -146,6 +147,17 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     for i in 0..height {
         let y = i + 1
         if stationary && s.top + i != s.cursor && s.top + i != previous { continue }
+        // Reuse already painted rows when scrolling. Both cursor rows need
+        // fresh selection styling, and the sidebar stays fixed.
+        let index = s.top + i
+        if same_layout && index != s.cursor && index != previous && index >= old_top && index < old_top + height {
+            let from = (index - old_top + 1) * w + sidebar
+            let end = from + w - sidebar
+            let _ = terminal.put_lanes(mut screen.grid, y, sidebar,
+                std.buf.slice<u64>(screen.grid.front_a, from, end),
+                std.buf.slice<u64>(screen.grid.front_b, from, end))
+            continue
+        }
         if same_layout {
             let area = ui.tokens.Area.new(sidebar.to_u16(), y.to_u16(), (w - sidebar).to_u16(), 1)
             terminal.clear_rect(mut screen.grid, area, plain(0))
@@ -221,4 +233,28 @@ test "emphasis excludes the diff sign and shared code" {
     assert new[edges.prefix..new.len() - edges.suffix] == "after"
     assert shared_edges("-abc", "+xyz").prefix == 0
     assert shared_edges("-café", "+cafè").prefix == 0
+}
+
+test "scrolling in either direction matches a fresh render of the same selection" {
+    let patch = "@@ -1,7 +1,7 @@\n one\n-old\n+new\n 三\n four\n five\n six\n seven\n"
+    let file = File { path: "x", label: "x", fresh: false }
+    let s = Review { files: [move file], rows: project(patch) }
+    let caps = terminal.caps_for("xterm", "", .None, .None)
+    let screen = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
+    let frame = Frame {}
+    let cursors: Vec<u64> = [0, 3, 4, 5, 7, 3, 2, 0]
+    for i in 0..cursors.len() {
+        s.cursor = cursors[i]
+        draw(mut s, mut screen, mut frame)
+        let fresh = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
+        let blank = Frame {}
+        draw(mut s, mut fresh, mut blank)
+        for y in 0..6 {
+            for x in 0..110 {
+                assert terminal.cell_text(screen.grid, x, y) == terminal.cell_text(fresh.grid, x, y)
+                assert terminal.cell_style(screen.grid, x, y) == terminal.cell_style(fresh.grid, x, y)
+            }
+        }
+        let _ = screen.present(i + 1)
+    }
 }

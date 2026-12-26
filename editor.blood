@@ -65,9 +65,7 @@ priv fn launch(path: str, line: u64) -> str needs { std.sys.Env, std.sys.Fs, std
 
 priv fn edit_current(mut s: Review) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let line = edit_line(s.rows, s.cursor)
-    let notice = launch(s.files[s.file].path, line)
-    refresh(mut s)
-    if !notice.is_empty() { s.notice = move notice }
+    s.notice = launch(s.files[s.file].path, line)
 }
 
 test "edit targets working-tree lines across deletions and hunk gaps" {

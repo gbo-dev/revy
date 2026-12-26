@@ -9,39 +9,61 @@ pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
         }
         let .Some(comparison) = parse(args) else { std.sys.Stdio.eprintln(HELP); return 2 }
         let s = Review { files: [], comparison: move comparison, dir: state_dir() }
-        if !s.comparison.live {
-            s = refreshed(s, 1)?
-            if s.files.is_empty() { std.sys.Stdio.write_out("No changes\n")?; return 0 }
-        }
         loop {
             match interact(mut s)? {
                 .Again => continue,
                 .Quit => { return 0 }
                 .Error => { return 1 }
-                .Edit => {
-                    edit_current(mut s)
-                    if s.files.is_empty() && !s.comparison.live {
-                        std.sys.Stdio.write_out("No changes\n")?
-                        return 0
-                    }
-                }
+                .Clean => { std.sys.Stdio.write_out("No changes\n")?; return 0 }
+                .Edit => { edit_current(mut s) }
             }
         }
     }
 }
 
 @derive(Copy)
-priv enum Action { Quit, Edit, Error, Again }
+priv enum Action { Quit, Edit, Error, Again, Clean }
+
+@derive(Copy)
+priv struct Key { code: u32, mods: u8, motion: u32 }
+
+priv struct Console {
+    host: terminal.Host
+    screen: terminal.Screen
+    last: Frame = Frame {}
+    rev: u64 = 0
+    keys: Vec<Key> = []
+    at: u64 = 0
+    quit: bool = false
+    cancelled: bool = false
+}
+
+priv fn close_console(move io: Console) needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let Console { host, .. } = move io
+    let _ = terminal.Host.close(move host)
+}
+
+priv fn present(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    io.rev += 1
+    let n = io.screen.present(io.rev)
+    io.host.show(mut io.screen, n)
+}
 
 // Leaving this scope restores the terminal before another process takes over.
 priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let host = terminal.Host.open_options(terminal.HostOptions { mouse: false, kitty: false, probes: false })
-    defer { let _ = terminal.Host.close(move host) }
-    if !host.is_tty() { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
+
+    if !host.is_tty() && s.comparison.live {
+        let _ = terminal.Host.close(move host)
+        std.sys.Stdio.eprintln("A terminal is required")
+        return .Error
+    }
     let size = host.size()
     let screen = terminal.Screen.from_caps(terminal.caps_from_env(), ui.tokens.Theme.Dark, size.ws_col, size.ws_row)
-    let last = Frame {}
-    let rev: u64 = 0
+    let io = Console { host: move host, screen: move screen }
+    defer close_console(move io)
+    let notice = s.notice.clone()
+    s.notice = ""
     if s.comparison.live {
         let cfg = watch.Config { ignore: [".git"], coalesce_ms: 60, gitignore: true }
         let w = watch.Watch.open(move cfg)?
@@ -49,104 +71,172 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
         if w.attach(".").is_none() { std.sys.Stdio.eprintln("Cannot watch directory"); return .Error }
         let events: Vec<watch.Event> = []
         let over: Vec<watch.Overflow> = []
-        refresh(mut s)
+        refresh(mut s, mut io)
+        if !notice.is_empty() { s.notice = notice.clone() }
         let due: u64 = 0
         loop {
-            let now = host.now()
-            if now >= due {
+            let now = io.host.now()
+            if now >= due && io.at == io.keys.len() && !io.cancelled && s.search.prompt == .Closed {
                 events.clear()
                 over.clear()
                 let n = w.next_batch(mut events, 0)?
                 let lost = w.take_overflow(mut over)
                 if lost > 0 { let _ = w.rescan() }
-                if n > 0 || lost > 0 { refresh(mut s); last = Frame {} }
+                if n > 0 || lost > 0 { refresh(mut s, mut io); io.last = Frame {} }
                 due = now + 150_000_000
             }
-            let action = turn(mut s, mut host, mut screen, mut last, mut rev, due)?
+            let action = turn(mut s, mut io, if s.search.prompt == .Closed { due } else { 0 })
             if action is .Again { continue }
             return action
         }
     }
+    if s.files.is_empty() {
+        let next = refreshed(s, 1, mut io) catch {
+            std.sys.IoError { kind, path } => {
+                if io.cancelled { return .Quit }
+                fail std.sys.io(kind, path)
+            },
+            _ => ?
+        }
+        s = move next
+    } else {
+        refresh(mut s, mut io)
+        if !notice.is_empty() { s.notice = notice.clone() }
+    }
+    if s.files.is_empty() { return .Clean }
+    if !io.host.is_tty() { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     loop {
-        let action = turn(mut s, mut host, mut screen, mut last, mut rev, 0)?
+        let action = turn(mut s, mut io, 0)
         if action is .Again { continue }
         return action
     }
 }
 
-priv fn turn(mut s: Review, mut host: terminal.Host, mut screen: terminal.Screen, mut last: Frame,
-             mut rev: u64, due: u64) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+// Decode a whole terminal batch before dispatch. Slow Git reads can safely poll
+// for more input without losing the remainder of a paste or a key sequence.
+priv fn read_keys(mut io: Console, deadline: u64) needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if io.at == io.keys.len() { io.keys.clear(); io.at = 0 }
     let buf: [u8; 4096] = [0; 4096]
-    if last.cols == 0 || screen.dirty {
-        rev += 1
-        draw(mut s, mut screen, mut last)
-        let n = screen.present(rev)
-        if !host.show(mut screen, n) { return .Error }
-    }
-    let deadline = if s.search.distance > 0 { host.now() + 1_000_000 } else { due }
-    let count = host.read(screen.wait_deadline(deadline), mut buf)
-    if count == 0 && s.search.distance > 0 && screen.esc_due == 0 {
-        scan_next(mut s)
-        if s.search.distance == 0 { last = Frame {} }
-        return .Again
-    }
-    if count < 0 { return .Error }
-    if count == 0 && screen.esc_due == 0 { return .Again }
-    screen.dirty = true
-    screen.keys_from_host(host)
+    let count = io.host.read(io.screen.wait_deadline(deadline), mut buf)
+    if count < 0 { io.quit = true; return }
+    if count == 0 && io.screen.esc_due == 0 { return }
+    io.screen.dirty = true
+    io.screen.keys_from_host(io.host)
     loop {
-        let ev = screen.read_event(buf[0..count.to_u64()])
+        let ev = io.screen.read_event(buf[0..count.to_u64()])
         if ev is .None { break }
-        if ev is .Resize { .. } { last = Frame {} }
+        if ev is .Resize { .. } { io.last = Frame {} }
         if ev is .Key { code, mods, kind, .. } {
             if kind == terminal.KEY_RELEASE { continue }
             // Blood decodes both BS and DEL as Backspace. Only BS is Ctrl-H.
-            let at = screen.keys.at
+            let at = io.screen.keys.at
             let bs = code == terminal.KEY_BACKSPACE && mods == 0 && at > 0
-                && screen.rx.view_of()[at - 1] == 8
+                && io.screen.rx.view_of()[at - 1] == 8
             let motion = if bs || (mods == terminal.MOD_CTRL && code == 'h') {
                 PREV_FILE
             } else if mods == terminal.MOD_CTRL && code == 'l' {
                 NEXT_FILE
             } else if mods == 0 || mods == terminal.MOD_SHIFT { code } else { 0 }
-            s.notice = ""
-            s.search.distance = 0
-            if s.search.prompt != .Closed {
-                prompt_key(mut s, code, mods)
-                last = Frame {}
-                continue
+            io.keys.push(Key { code, mods, motion })
+        }
+    }
+}
+
+priv fn show_busy(mut io: Console) needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let h = io.screen.rows.to_u64()
+    let w = io.screen.cols.to_u64()
+    if h == 0 || w == 0 { return }
+    terminal.clear_rect(mut io.screen.grid, ui.tokens.Area.new(0, io.screen.rows - 1, io.screen.cols, 1), plain(0))
+    put(mut io.screen.grid, 0, h - 1, w, "Reading Git   Esc cancel   q quit", plain(6))
+    io.last = Frame {}
+    if !present(mut io) { io.quit = true }
+}
+
+// Keep ordinary typeahead for the requested file. Drop it on cancellation so
+// buffered editor or viewed commands cannot act on the previous file instead.
+priv fn interrupted(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if !io.quit { read_keys(mut io, io.host.now() + 1_000_000) }
+    for i in io.at..io.keys.len() {
+        let key = io.keys[i]
+        if key.motion == 'q' { io.quit = true }
+        if io.quit || key.code == terminal.KEY_ESCAPE || (key.mods == terminal.MOD_CTRL && key.code == 'c') {
+            io.at = i + 1
+            io.cancelled = true
+            return true
+        }
+    }
+    // Bound typeahead even if a key repeats indefinitely while Git is stuck.
+    io.cancelled = io.quit || io.keys.len() >= 4096
+    if io.cancelled { io.keys.clear(); io.at = 0 }
+    io.cancelled
+}
+
+priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if io.quit { return .Quit }
+    if io.cancelled {
+        io.cancelled = false
+        s.notice = "Git cancelled"
+        io.last = Frame {}
+    }
+    if io.last.cols == 0 || io.screen.dirty {
+        draw(mut s, mut io.screen, mut io.last)
+        if !present(mut io) { return .Error }
+    }
+    let deadline = if s.search.distance > 0 { io.host.now() + 1_000_000 } else { due }
+    if io.at == io.keys.len() { read_keys(mut io, deadline) }
+    if io.quit { return .Quit }
+    if io.at < io.keys.len() { io.screen.dirty = true }
+    if io.at == io.keys.len() && s.search.distance > 0 && io.screen.esc_due == 0 {
+        scan_next(mut s, mut io)
+        if s.search.distance == 0 { io.last = Frame {} }
+        return .Again
+    }
+    while io.at < io.keys.len() && !io.cancelled {
+        let Key { code, mods, motion } = io.keys[io.at]
+        io.at += 1
+        s.notice = ""
+        s.search.distance = 0
+        if s.search.prompt != .Closed {
+            prompt_key(mut s, code, mods, mut io)
+            io.last = Frame {}
+            continue
+        }
+        if motion == 'q' { return .Quit }
+        if motion == 'r' { refresh(mut s, mut io); io.last = Frame {}; continue }
+        if s.files.is_empty() { continue }
+        if motion == '/' || motion == 'f' || (mods == terminal.MOD_CTRL && code == 'p') {
+            s.pending_g = false
+            s.search.input = ""
+            s.search.prompt = if motion == '/' { .Find } else { .Files }
+            if s.search.prompt == .Files { rank_files(mut s.search, s.files) }
+            io.last = Frame {}
+            continue
+        }
+        if motion == 'n' || motion == 'N' {
+            s.pending_g = false
+            seek(mut s, motion == 'N')
+            continue
+        }
+        if motion == terminal.KEY_ESCAPE { s.search.query = ""; io.last = Frame {}; continue }
+        if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
+        if motion == 'v' {
+            s.pending_g = false
+            toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state" } }
+            io.last = Frame {}
+            continue
+        }
+        if motion == 'e' {
+            s.pending_g = false
+            return .Edit
+        }
+        let before = s.file
+        navigate(mut s, motion)
+        if before != s.file {
+            load(mut s, mut io) catch {
+                std.sys.IoError { .. } => { s.file = before; s.notice = "Cannot open file" },
+                std.sys.Nonzero { .. } => { s.file = before; s.notice = "Git failed to load file" }
             }
-            if motion == 'q' { return .Quit }
-            if motion == 'r' { refresh(mut s); last = Frame {}; continue }
-            if s.files.is_empty() { continue }
-            if motion == '/' || motion == 'f' || (mods == terminal.MOD_CTRL && code == 'p') {
-                s.pending_g = false
-                s.search.input = ""
-                s.search.prompt = if motion == '/' { .Find } else { .Files }
-                if s.search.prompt == .Files { rank_files(mut s.search, s.files) }
-                last = Frame {}
-                continue
-            }
-            if motion == 'n' || motion == 'N' {
-                s.pending_g = false
-                seek(mut s, motion == 'N')
-                continue
-            }
-            if motion == terminal.KEY_ESCAPE { s.search.query = ""; last = Frame {}; continue }
-            if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
-            if motion == 'v' {
-                s.pending_g = false
-                toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state" } }
-                last = Frame {}
-                continue
-            }
-            if motion == 'e' {
-                s.pending_g = false
-                return .Edit
-            }
-            let before = s.file
-            navigate(mut s, motion)
-            if before != s.file { load(mut s)?; last = Frame {} }
+            io.last = Frame {}
         }
     }
     .Again
