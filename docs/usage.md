@@ -19,7 +19,7 @@ The viewer lists tracked changes against HEAD and non-ignored untracked paths un
 
 ## Syntax highlighting
 
-The native Blood lexer selects a language by extension. It covers Blood, Rust, Swift, Kotlin, JavaScript and TypeScript, Python, shell, JSON, C-family files, SQL, YAML, TOML and patches. Go and Zig use generic highlighting. Other files retain diff colors.
+The native Blood lexer selects a language by extension. It covers Blood, Rust, Swift, Kotlin, JavaScript and TypeScript, Python, shell, JSON, C-family files, SQL, YAML, TOML and patches. Go uses a dedicated local lexer for keywords, predeclared names, literals and comments. Zig uses generic highlighting. Other files retain diff colors.
 
 Each pane tracks multiline tokens independently within a hunk. The lexer starts fresh at each hunk because omitted lines can change the language state. A hunk starting inside a comment or string can therefore have inaccurate colors. Inline change emphasis takes precedence over syntax.
 

@@ -14,7 +14,7 @@ priv fn language(path: str) -> view str {
         if path.byte(i) == '/' { break }
         if path.byte(i) == '.' {
             let ext = path[i + 1..path.len()]
-            if ext == "go" || ext == "zig" { return "generic" }
+            if ext == "zig" { return "generic" }
             return path[i + 1..path.len()]
         }
     }
@@ -38,16 +38,28 @@ priv fn tone_color(tone: syntax.Tone) -> u8 {
     }
 }
 
-priv fn scan(mut lexer: syntax.Lexer, text: str, mut scratch: Vec<syntax.Span>,
+priv struct Scanner {
+    native: syntax.Lexer
+    go: bool
+    mode: GoMode = .Code
+}
+
+priv fn reset(mut lexer: Scanner) {
+    lexer.native.reset()
+    lexer.mode = .Code
+}
+
+priv fn scan(mut lexer: Scanner, text: str, mut scratch: Vec<syntax.Span>,
              mut tokens: Vec<Token>) -> Colors {
     if text.is_empty() { return Colors {} }
     if text.len() > 4096 {
-        lexer.reset()
+        reset(mut lexer)
         return Colors {}
     }
     // Git's leading space, plus or minus is outside the source language.
     let code = text[1..text.len()]
-    syntax.lex_line(mut lexer, code, mut scratch)
+    if lexer.go { go_line(mut lexer.mode, code, mut scratch) }
+    else { syntax.lex_line(mut lexer.native, code, mut scratch) }
     let start = tokens.len().to_u32()
     let ascii = true
     let pos: u64 = 0
@@ -74,14 +86,15 @@ priv fn scan(mut lexer: syntax.Lexer, text: str, mut scratch: Vec<syntax.Span>,
 priv fn highlight(path: str, mut rows: Vec<Row>) -> Vec<Token> {
     let lang = language(path)
     let tokens: Vec<Token> = []
-    if syntax.lang_from_name(lang) == .Plain { return tokens }
-    let old = syntax.start(lang)
-    let new = syntax.start(lang)
+    let go = lang == "go"
+    if !go && syntax.lang_from_name(lang) == .Plain { return tokens }
+    let old = Scanner { native: syntax.start(lang), go }
+    let new = Scanner { native: syntax.start(lang), go }
     let scratch: Vec<syntax.Span> = []
     let bytes: u64 = 0
     for i in 0..rows.len() {
         if rows[i].marker {
-            if rows[i].left.starts_with("@@") { old.reset(); new.reset() }
+            if rows[i].left.starts_with("@@") { reset(mut old); reset(mut new) }
             continue
         }
         bytes += rows[i].left.len() + new_text(rows[i]).len()

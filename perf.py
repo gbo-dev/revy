@@ -16,12 +16,13 @@ import time
 EXE = Path(__file__).with_name("lumen").resolve()
 
 
-def fixture(root, code):
+def fixture(root, suffix):
     def git(*args):
         subprocess.run(["git", *args], cwd=root, check=True)
 
     git("init", "-q")
-    path = root / ("a.rs" if code else "a.txt")
+    path = root / f"a.{suffix}"
+    code = suffix != "txt"
     path.write_text(("before(42, true); // old\n" if code else "before\n") * 2000)
     git("add", path.name)
     git("-c", "user.name=Test", "-c", "user.email=test@example.com",
@@ -94,11 +95,11 @@ def run(root, exercise):
         os.close(slave)
 
 
-def measure(code):
-    print("Rust" if code else "Plain text")
+def measure(suffix):
+    print(f"Reviewing .{suffix}")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        fixture(root, code)
+        fixture(root, suffix)
         run(root, False)
         launches = [run(root, False)[0] for _ in range(5)]
         _, samples, usage = run(root, True)
@@ -116,4 +117,4 @@ def measure(code):
 
 
 if __name__ == "__main__":
-    sys.exit(measure(False) | measure(True))
+    sys.exit(max(measure(ext) for ext in ("txt", "rs", "go")))
