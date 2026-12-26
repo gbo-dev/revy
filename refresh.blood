@@ -38,5 +38,11 @@ priv fn refresh(mut s: Review) needs { std.sys.Process, std.sys.Fs } {
         std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; return },
         std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; return }
     }
+    next.search.query = s.search.query.clone()
+    if !next.files.is_empty() {
+        next.search.prompt = s.search.prompt
+        next.search.input = s.search.input.clone()
+        if next.search.prompt == .Files { rank_files(mut next.search, next.files) }
+    }
     s = move next
 }

@@ -26,6 +26,7 @@ priv struct Review {
     file: u64 = 0
     cursor: u64 = 0
     top: u64 = 0
+    search: Search = Search {}
     pending_g: bool = false
     focus: bool = false
     help: bool = false
@@ -132,26 +133,34 @@ priv fn project(patch: str) -> Vec<Row> {
 }
 
 priv fn load(mut s: Review) needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError, std.sys.Nonzero } {
-    let f = s.files[s.file]
-    let args = diff_args(s.comparison)
+    let patch = patch_for(s.files[s.file], s.comparison)?
+    display_patch(mut s, patch, project(patch))
+}
+
+priv fn patch_for(f: File, comparison: Comparison) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let args = diff_args(comparison)
     args.push("--full-index")
     if f.fresh {
         args.push("--no-index")
         args.push("--")
         args.push("/dev/null")
     } else {
-        args.push(s.comparison.rev.clone())
+        args.push(comparison.rev.clone())
         args.push("--")
     }
     args.push(f.path.clone())
-    let patch = git(move args, f.fresh)?
+    git(move args, f.fresh)?
+}
+
+priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { std.sys.Fs } {
+    let f = s.files[s.file]
     s.patch_id = fingerprint(patch)
     let mark = read_mark(s.dir, f, s.patch_id) catch {
         std.sys.IoError { .. } => { s.notice = "Cannot read viewed state"; Mark.Unread },
         std.Malformed { .. } => { s.notice = "Invalid viewed state"; Mark.Unread }
     }
     s.files[s.file].mark = mark
-    s.rows = project(patch)
+    s.rows = move rows
     s.tokens = highlight(s.files[s.file].path, mut s.rows)
     s.added = 0
     s.removed = 0

@@ -2,7 +2,6 @@
 
 ## Next
 
-- Search across changes and jump to a file by name without blocking navigation.
 - Make expensive Git reads cancellable and keep the last usable review on failure.
 
 ## Limitations

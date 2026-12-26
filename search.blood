@@ -1,0 +1,146 @@
+namespace revy
+
+@derive(Copy, Eq)
+priv enum Prompt { Closed, Find, Files }
+
+@derive(Copy)
+priv struct Candidate { file: u64, score: u64 }
+
+priv struct Search {
+    prompt: Prompt = .Closed
+    input: str = ""
+    query: str = ""
+    choices: Vec<Candidate> = []
+    selected: u64 = 0
+    // Distance from the original file. Zero means no outstanding Git reads.
+    distance: u64 = 0
+    back: bool = false
+}
+
+priv fn needle(search: Search) -> view str {
+    if search.prompt == .Find { search.input } else { search.query }
+}
+
+// Match whole UTF-8 scalars in order. Prefer adjacent letters and word starts.
+priv fn fuzzy(path: str, query: str) -> u64 {
+    let at: u64 = 0
+    let i: u64 = 0
+    let score: u64 = 1
+    let adjacent = false
+    while i < path.len() && at < query.len() {
+        let n = std.text.scalar_len(path.byte(i))
+        let same = if n == 1 { std.text.ascii_lower(path.byte(i)) == std.text.ascii_lower(query.byte(at)) }
+                   else { query[at..].starts_with(path[i..i + n]) }
+        if same {
+            if adjacent { score += 6 }
+            if i == 0 { score += 10 }
+            else {
+                let prev = path.byte(i - 1).to_u32()
+                if prev == '/' || prev == '-' || prev == '_' || prev == '.' { score += 4 }
+            }
+            at += n
+        }
+        adjacent = same
+        i += n
+    }
+    if at != query.len() { return 0 }
+    if query.len() == path.len() { score += 100 }
+    score
+}
+
+priv fn rank_files(mut search: Search, files: Vec<File>) {
+    search.choices.clear()
+    search.selected = 0
+    for i in 0..files.len() {
+        let path = files[i].label
+        let score: u64 = 1
+        if !search.input.is_empty() {
+            let start: u64 = 0
+            for j in 0..path.len() { if path.byte(j).to_u32() == '/' { start = j + 1 } }
+            score = fuzzy(path[start..], search.input)
+            if score > 0 { score += 24 } else { score = fuzzy(path, search.input) }
+        }
+        if score > 0 { search.choices.push(Candidate { file: i, score }) }
+    }
+    if !search.input.is_empty() {
+        search.choices.sort_by { a, b => if a.score == b.score { a.file.cmp(b.file) } else { b.score.cmp(a.score) } }
+    }
+}
+
+priv fn find_row(rows: Vec<Row>, query: str, back: bool, skip: u64) -> Option<u64> {
+    for step in skip..rows.len() {
+        let i = if back { rows.len() - 1 - step } else { step }
+        let row = rows[i]
+        if row.marker { continue }
+        if (!row.left.is_empty() && row.left[1..].contains(query)) ||
+           (!row.right.is_empty() && row.right[1..].contains(query)) { return .Some(i) }
+    }
+    .None
+}
+
+priv fn seek(mut s: Review, back: bool) {
+    if s.search.query.is_empty() { s.notice = "Use / to search"; return }
+    s.search.back = back
+    let skip = if back { s.rows.len() - s.cursor } else { s.cursor + 1 }
+    if find_row(s.rows, s.search.query, back, skip) is .Some(i) { s.cursor = i; return }
+    s.search.distance = 1
+}
+
+// Read at most one patch between input polls. Leave the displayed review intact until a hit.
+priv fn scan_next(mut s: Review) needs { std.sys.Process, std.sys.Fs } {
+    let d = s.search.distance
+    let back = s.search.back
+    s.search.distance = 0
+    if d == s.files.len() {
+        if find_row(s.rows, s.search.query, back, 0) is .Some(i) { s.cursor = i; s.notice = "Search wrapped" }
+        else { s.notice = "No matching rows" }
+        return
+    }
+    let file = (s.file + (if back { s.files.len() - d } else { d })) % s.files.len()
+    let patch = patch_for(s.files[file], s.comparison) catch {
+        std.sys.IoError { .. } => { s.notice = "Search stopped at unreadable file"; return },
+        std.sys.Nonzero { .. } => { s.notice = "Git search failed"; return }
+    }
+    let rows = project(patch)
+    if find_row(rows, s.search.query, back, 0) is .Some(i) {
+        s.file = file
+        display_patch(mut s, patch, move rows)
+        s.cursor = i
+    } else { s.search.distance = d + 1 }
+}
+
+priv fn prompt_key(mut s: Review, code: u32, mods: u8) needs { std.sys.Process, std.sys.Fs } {
+    let files = s.search.prompt == .Files
+    if code == terminal.KEY_ESCAPE || (mods == terminal.MOD_CTRL && code == 'c') {
+        s.search.prompt = .Closed
+    } else if code == terminal.KEY_ENTER {
+        s.search.prompt = .Closed
+        if files {
+            if s.search.choices.is_empty() { s.notice = "No matching files"; return }
+            let file = s.search.choices[s.search.selected].file
+            if file == s.file { return }
+            let patch = patch_for(s.files[file], s.comparison) catch {
+                std.sys.IoError { .. } => { s.notice = "Cannot open file"; return },
+                std.sys.Nonzero { .. } => { s.notice = "Git unavailable"; return }
+            }
+            s.file = file
+            display_patch(mut s, patch, project(patch))
+        } else {
+            if !s.search.input.is_empty() { s.search.query = s.search.input.clone() }
+            seek(mut s, false)
+        }
+    } else if code == terminal.KEY_DOWN || (mods == terminal.MOD_CTRL && code == 'n') {
+        if s.search.selected + 1 < s.search.choices.len() { s.search.selected += 1 }
+    } else if code == terminal.KEY_UP || (mods == terminal.MOD_CTRL && code == 'p') {
+        if s.search.selected > 0 { s.search.selected -= 1 }
+    } else {
+        if code == terminal.KEY_BACKSPACE && !s.search.input.is_empty() {
+            let end = s.search.input.floor_char_boundary(s.search.input.len() - 1)
+            s.search.input = s.search.input[0..end].clone()
+        } else if (mods == 0 || mods == terminal.MOD_SHIFT) && code >= 32 && code != 127 &&
+                  (code < 57344 || code > 63743) && code <= 1114111 && s.search.input.len() < 256 {
+            std.text.push_char(mut s.search.input, std.text.Char(code))
+        } else { return }
+        if files { rank_files(mut s.search, s.files) }
+    }
+}

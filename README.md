@@ -8,6 +8,8 @@ Review local Git changes side by side in your terminal. Mark files as viewed and
 | --- | --- |
 | Move between files | Ctrl+h / Ctrl+l |
 | Move between hunks | K / J |
+| Find text across patches | / then n / N |
+| Fuzzy find a changed file | f or Ctrl+p |
 | Toggle viewed status | v |
 | Edit the selected line | e |
 | Show keys or quit | ? / q |

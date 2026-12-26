@@ -83,7 +83,13 @@ priv fn turn(mut s: Review, mut host: terminal.Host, mut screen: terminal.Screen
         let n = screen.present(rev)
         if !host.show(mut screen, n) { return .Error }
     }
-    let count = host.read(screen.wait_deadline(due), mut buf)
+    let deadline = if s.search.distance > 0 { host.now() + 1_000_000 } else { due }
+    let count = host.read(screen.wait_deadline(deadline), mut buf)
+    if count == 0 && s.search.distance > 0 && screen.esc_due == 0 {
+        scan_next(mut s)
+        if s.search.distance == 0 { last = Frame {} }
+        return .Again
+    }
     if count < 0 { return .Error }
     if count == 0 && screen.esc_due == 0 { return .Again }
     screen.dirty = true
@@ -104,9 +110,29 @@ priv fn turn(mut s: Review, mut host: terminal.Host, mut screen: terminal.Screen
                 NEXT_FILE
             } else if mods == 0 || mods == terminal.MOD_SHIFT { code } else { 0 }
             s.notice = ""
+            s.search.distance = 0
+            if s.search.prompt != .Closed {
+                prompt_key(mut s, code, mods)
+                last = Frame {}
+                continue
+            }
             if motion == 'q' { return .Quit }
             if motion == 'r' { refresh(mut s); last = Frame {}; continue }
             if s.files.is_empty() { continue }
+            if motion == '/' || motion == 'f' || (mods == terminal.MOD_CTRL && code == 'p') {
+                s.pending_g = false
+                s.search.input = ""
+                s.search.prompt = if motion == '/' { .Find } else { .Files }
+                if s.search.prompt == .Files { rank_files(mut s.search, s.files) }
+                last = Frame {}
+                continue
+            }
+            if motion == 'n' || motion == 'N' {
+                s.pending_g = false
+                seek(mut s, motion == 'N')
+                continue
+            }
+            if motion == terminal.KEY_ESCAPE { s.search.query = ""; last = Frame {}; continue }
             if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
             if motion == 'v' {
                 s.pending_g = false

@@ -34,7 +34,7 @@ priv fn shared_edges(a: str, b: str) -> Edges {
 }
 
 priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
-             line: u64, text: str, selected: bool, color: u8, edges: Edges, tokens: Vec<Token>, colors: Colors) {
+             line: u64, text: str, selected: bool, color: u8, edges: Edges, tokens: Vec<Token>, colors: Colors, query: str = "") {
     if text.is_empty() {
         let area = ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), 1)
         terminal.fill_rect(mut g, area, std.text.Char('╱'), pen(0, terminal.ATTR_DIM))
@@ -53,6 +53,19 @@ priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
     if edges.prefix > 0 && edges.prefix < stop && inset + edges.prefix < width {
         let start = inset + edges.prefix
         put(mut g, x + start, y, width - start, text[edges.prefix..stop], pen(color, terminal.ATTR_REVERSE))
+    }
+    if query.is_empty() { return }
+    let at: u64 = 1
+    let col: u64 = inset + 1
+    while at < text.len() && col < width {
+        let offset = text[at..].find(query) ?? text.len()
+        if offset == text.len() { break }
+        let begin = at + offset
+        col += ui.tokens.str_width_range_with(text, at, begin, g.width_method, 4)
+        if col >= width { break }
+        at = begin + query.len()
+        let _ = terminal.put_str_range(mut g, x + col, y, width - col, text, begin, at, pen(3, terminal.ATTR_REVERSE))
+        col += ui.tokens.str_width_range_with(text, begin, at, g.width_method, 4)
     }
 }
 
@@ -73,6 +86,25 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         terminal.clear(mut screen.grid)
         let message = if !s.notice.is_empty() { s.notice.clone() } else if s.comparison.live { "No changes · watching" } else { "No changes · r refresh" }
         put(mut screen.grid, 1, 0, w - 1, message, plain(6))
+        last = Frame { cols: w, rows: h }
+        return
+    }
+    if s.search.prompt == .Files {
+        terminal.clear(mut screen.grid)
+        let count = s.search.choices.len()
+        let selected = s.search.selected
+        let height = h - 2
+        let first = if selected >= height { selected + 1 - height } else { 0 }
+        put(mut screen.grid, 1, 0, w - 1, "Files  $count   › ${s.search.input}▏", pen(6, terminal.ATTR_BOLD))
+        if count == 0 { put(mut screen.grid, 3, 1, w - 3, "No matching files", plain(3)) }
+        for i in first..std.num.min(first + height, count) {
+            let y = i - first + 1
+            let file = s.search.choices[i].file
+            let style = if i == selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
+            if i == selected { put(mut screen.grid, 1, y, 1, "›", plain(6)) }
+            let _ = terminal.put_str_fit(mut screen.grid, 3, y, w - 4, s.files[file].label, style, .Middle)
+        }
+        put(mut screen.grid, 1, h - 1, w - 1, "Enter open   Esc cancel   ↑/↓ or Ctrl+p/n move", plain(6))
         last = Frame { cols: w, rows: h }
         return
     }
@@ -147,14 +179,26 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         } else {
             let edges = shared_edges(row.left, row.right)
             pane(mut screen.grid, sidebar + 1, y, mid - sidebar - 2, gutter, row.old_line,
-                 row.left, active, if row.left.starts_with("-") { 1 } else { 0 }, edges, s.tokens, row.old_colors)
+                 row.left, active, if row.left.starts_with("-") { 1 } else { 0 }, edges, s.tokens, row.old_colors, needle(s.search))
             put(mut screen.grid, mid, y, 1, "│", if active { accent } else { muted })
             pane(mut screen.grid, mid + 1, y, w - mid - 1, gutter, row.new_line,
-                 new_text(row), active, if row.right.starts_with("+") { 2 } else { 0 }, edges, s.tokens, row.new_colors)
+                 new_text(row), active, if row.right.starts_with("+") { 2 } else { 0 }, edges, s.tokens, row.new_colors, needle(s.search))
         }
+    }
+    if s.search.prompt == .Find {
+        put(mut screen.grid, 0, h - 1, w, "/${s.search.input}▏", accent)
+        return
+    }
+    if s.search.distance > 0 {
+        put(mut screen.grid, 0, h - 1, w, "Searching   Esc cancel", accent)
+        return
     }
     if !s.notice.is_empty() {
         put(mut screen.grid, 0, h - 1, w, s.notice, plain(3))
+        return
+    }
+    if !s.help && !s.search.query.is_empty() {
+        put(mut screen.grid, 0, h - 1, w, " /${s.search.query}   n next   N previous   Esc clear   q quit", accent)
         return
     }
     let state = match s.files[s.file].mark {
@@ -162,10 +206,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         .Changed => "Changed",
         _ => "Unread"
     }
-    let status = if s.help && w < 95 { " j/k  J/K  ^h/l  gg/G  r  v  e  z  ?  q" }
-                 else if s.help { " j/k move   J/K hunk   Ctrl-h/l file   r refresh   v viewed   e edit   z focus   ? hide   q quit" }
-                 else if w < 82 { " $state   v toggle   ? keys   q quit" }
-                 else { " ${s.file + 1}/${s.files.len()} files    ${s.cursor + 1}/${s.rows.len()} rows    $state   v toggle   e edit   z focus   ? keys   q quit" }
+    let status = if s.help && w < 120 { " / find  n/N  f files  j/k  J/K  ^h/l  gg/G  r  v  e  z  ?  q" }
+                 else if s.help { " j/k move   J/K hunk   Ctrl-h/l file   / find   n/N   f files   r refresh   v viewed   e edit   z focus   ? hide   q quit" }
+                 else if w < 96 { " $state   v toggle   ? keys   q quit" }
+                 else { " ${s.file + 1}/${s.files.len()} files    ${s.cursor + 1}/${s.rows.len()} rows    $state   / find   f files   v toggle   e edit   ? keys   q quit" }
     put(mut screen.grid, 0, h - 1, w, status, muted)
 }
 

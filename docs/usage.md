@@ -19,6 +19,10 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | gg / G | First / last row |
 | J / K | Next / previous hunk |
 | Ctrl+h / Ctrl+l | Previous / next file |
+| / | Find text in the diff |
+| n / N | Next / previous matching row across files |
+| f or Ctrl+p | Fuzzy find a changed file |
+| Esc | Cancel a prompt or scan, or clear search highlights |
 | z | Toggle the file sidebar on wide terminals |
 | ? | Toggle key hints |
 | v | Toggle viewed status for the displayed patch |
@@ -31,6 +35,12 @@ Terminals that send the same byte for Backspace and Ctrl+h will move to the prev
 Revy asks Git for one patch at a time. At 100 columns the file list appears. The header counts additions and deletions in the selected file. Each gutter shows its own source line number. Deletions and additions pair by order. Short, similar ASCII pairs highlight the differing span. Long lines clip at pane boundaries. File reads are synchronous and require UTF-8 text paths. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
 
 The dim `╱` pattern marks the missing side of an addition or deletion.
+
+## Finding changes
+
+Type `/` and a literal, case-sensitive query. Matches on screen light up as you type. Press Enter to jump forward from the cursor. Search includes both sides and context lines, skips patch headers and wraps around the review. Multiple hits on a row share one stop. Press `n` or `N` to continue. Revy checks other patches on demand, so a miss can require one Git invocation per remaining file. Esc can interrupt the scan between files.
+
+Press `f` or Ctrl+p and type part of a path. Letters must appear in order. For example, `rvw` matches `src/review.go`. The picker ignores ASCII case and favors filename matches, consecutive letters and word starts. Move with Ctrl+n / Ctrl+p or the arrow keys. Enter opens the selection and Esc returns to the diff.
 
 ## Viewed files
 
