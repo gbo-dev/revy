@@ -13,7 +13,7 @@ import tempfile
 import termios
 import time
 
-EXE = Path(__file__).with_name("lumen").resolve()
+EXE = Path(__file__).with_name("revy").resolve()
 
 
 def fixture(root, suffix):

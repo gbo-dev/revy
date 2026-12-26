@@ -1,4 +1,4 @@
-namespace lumen
+namespace revy
 
 priv fn pen(color: u8, attr: terminal.Attr) -> terminal.Style {
     let fg: terminal.Color = if color == 0 { .Default } else { .Ansi { idx: color } }
@@ -35,7 +35,11 @@ priv fn shared_edges(a: str, b: str) -> Edges {
 
 priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
              line: u64, text: str, selected: bool, color: u8, edges: Edges, tokens: Vec<Token>, colors: Colors) {
-    if text.is_empty() { return }
+    if text.is_empty() {
+        let area = ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), 1)
+        terminal.fill_rect(mut g, area, std.text.Char('╱'), pen(0, terminal.ATTR_DIM))
+        return
+    }
     let ink = if selected { pen(color, terminal.ATTR_BOLD) } else { plain(color) }
     if gutter > 0 && line > 0 {
         let number = if selected { pen(6, terminal.ATTR_REVERSE) }
@@ -65,6 +69,13 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let w = screen.cols.to_u64()
     let h = screen.rows.to_u64()
     if h < 3 || w < 20 { terminal.clear(mut screen.grid); last = Frame {}; return }
+    if s.files.is_empty() {
+        terminal.clear(mut screen.grid)
+        let message = if !s.notice.is_empty() { s.notice.clone() } else if s.comparison.live { "No changes · watching" } else { "No changes · r refresh" }
+        put(mut screen.grid, 1, 0, w - 1, message, plain(6))
+        last = Frame { cols: w, rows: h }
+        return
+    }
     let sidebar: u64 = if w >= 100 && !s.focus { std.num.min(34, w / 5) } else { 0 }
     let mid = sidebar + (w - sidebar) / 2
     let gutter: u64 = if mid - sidebar > s.gutter + 9 { s.gutter } else { 0 }
@@ -112,7 +123,12 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
                 let f = s.files[start + i]
                 let current = start + i == s.file
                 if current { put(mut screen.grid, 0, y, 1, "›", accent) }
-                if f.fresh { put(mut screen.grid, 1, y, 1, "+", plain(2)) }
+                match f.mark {
+                    .Viewed => put(mut screen.grid, 1, y, 1, "✓", plain(2)),
+                    .Pending => put(mut screen.grid, 1, y, 1, "·", muted),
+                    .Changed => put(mut screen.grid, 1, y, 1, "!", plain(3)),
+                    .Unread => { if f.fresh { put(mut screen.grid, 1, y, 1, "+", plain(2)) } }
+                }
                 let style = if current { mark } else { plain(0) }
                 if f.label.len() <= sidebar - 5 {
                     put(mut screen.grid, 3, y, sidebar - 5, f.label, style)
@@ -141,10 +157,15 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         put(mut screen.grid, 0, h - 1, w, s.notice, plain(3))
         return
     }
-    let status = if s.help && w < 86 { " j/k  J/K  ^h/l  gg/G  e  z  ?  q" }
-                 else if s.help { " j/k move   J/K hunk   Ctrl-h/l file   gg/G ends   e edit   z focus   ? hide   q quit" }
-                 else if w < 70 { " ${s.cursor + 1}/${s.rows.len()}   ? keys   q quit" }
-                 else { " ${s.file + 1}/${s.files.len()} files    ${s.cursor + 1}/${s.rows.len()} rows    e edit   z focus   ? keys   q quit" }
+    let state = match s.files[s.file].mark {
+        .Viewed => "Viewed",
+        .Changed => "Changed",
+        _ => "Unread"
+    }
+    let status = if s.help && w < 95 { " j/k  J/K  ^h/l  gg/G  r  v  e  z  ?  q" }
+                 else if s.help { " j/k move   J/K hunk   Ctrl-h/l file   r refresh   v viewed   e edit   z focus   ? hide   q quit" }
+                 else if w < 82 { " $state   v toggle   ? keys   q quit" }
+                 else { " ${s.file + 1}/${s.files.len()} files    ${s.cursor + 1}/${s.rows.len()} rows    $state   v toggle   e edit   z focus   ? keys   q quit" }
     put(mut screen.grid, 0, h - 1, w, status, muted)
 }
 

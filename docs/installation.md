@@ -1,6 +1,6 @@
 # Installation and development
 
-Use macOS or Linux with Git, [Blood](https://github.com/anomalyco/blood) and [just](https://just.systems/). The recipes look for Blood at `~/.blood/bin/blood`. Override with `BLOOD`. Tests that drive a pseudo-terminal require Python 3.
+Target Arch Linux and macOS with Git, [Blood](https://github.com/anomalyco/blood) and [just](https://just.systems/). The recipes look for Blood at `~/.blood/bin/blood`. Override with `BLOOD`. Tests that drive a pseudo-terminal require Python 3.
 
 ```sh
 just build
@@ -9,7 +9,7 @@ just verify
 just install
 ```
 
-Installation writes `~/.local/bin/lumen-blood`, replacing any previous installation there. Add that directory to PATH. For a local release, run verification and distribute the resulting host-specific `lumen` executable as `lumen-blood`. The viewer requires Git at runtime.
+Installation writes `~/.local/bin/revy`, replacing any previous installation there. Add that directory to PATH. For a local release, run verification and distribute the resulting host-specific `revy` executable. The viewer requires Git at runtime.
 
 With Blood on PATH the equivalent commands are
 
@@ -17,11 +17,13 @@ With Blood on PATH the equivalent commands are
 blood check
 blood test
 blood lint
-blood build --release -o lumen
+blood build --release -o revy
 python3 perf.py
 python3 -B editor_test.py
+python3 -B viewed_test.py
+python3 -B refresh_test.py
 mkdir -p ~/.local/bin
-install -m 755 lumen ~/.local/bin/lumen-blood
+install -m 755 revy ~/.local/bin/revy
 ```
 
 ## Compiler upgrades

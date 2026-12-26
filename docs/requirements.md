@@ -16,3 +16,9 @@ Run `just verify` on an otherwise idle development machine with Python 3 and a w
 The harness runs plain text, Rust and Go separately. Each uses a 120 by 36 terminal, a 2,000-line replacement and 31 untracked files. Launch includes Git and ends at the footer. Scroll latency ends at the first response byte. CPU and peak RSS use the operating system's child resource accounting for the viewer, which may include Git descendants. Idle output checks for redraws. The event loop must block while idle.
 
 Navigation must allocate zero heap objects during state transitions. Blood enforces this budget in the test wrapper. Test navigation across every file, row, pending prefix and supported motion in a small review. Check patch projection, control escaping and real terminal output. These bounded checks leave larger inputs and external Git behavior outside the model. Add a corresponding invariant when introducing a new motion or review state.
+
+## Verification scope
+
+`blood check` checks types, ownership and service requirements. `blood test` exercises selected behavior. The navigation test enumerates single-step transitions over a finite fixture, including the pending prefix, and enforces `@budget(max_heap_allocs: 0)` while each motion runs. This budget excludes drawing and Git. The tests do not constitute a formal proof or use the separate Blood model checker.
+
+Pseudo-terminal tests drive the built executable against disposable Git repositories. They cover editor handoff, viewed marks, Git comparisons and live refresh. The performance workloads measure ordinary reviews. Watch mode can wake to drain native events but must avoid periodic Git polling.

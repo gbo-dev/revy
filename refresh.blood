@@ -1,0 +1,42 @@
+namespace revy
+
+priv fn refreshed(s: Review, line: u64) -> Review needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError, std.sys.Nonzero } {
+    let files = list_files(s.comparison)?
+    let next = Review { files: move files, comparison: s.comparison.clone(), dir: s.dir.clone(), focus: s.focus, help: s.help }
+    if next.files.is_empty() { return next }
+    restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }
+    if s.files.is_empty() { load(mut next)?; return next }
+    next.file = std.num.min(s.file, next.files.len() - 1)
+    for i in 0..next.files.len() {
+        if next.files[i].path == s.files[s.file].path { next.file = i; break }
+    }
+    load(mut next)?
+    if next.files[next.file].path != s.files[s.file].path { return next }
+
+    let current = s.rows[s.cursor]
+    if s.cursor < next.rows.len() && next.rows[s.cursor].old_line == current.old_line
+        && next.rows[s.cursor].new_line == current.new_line && next.rows[s.cursor].left == current.left {
+        next.cursor = s.cursor
+    } else {
+        let distance = std.u64.MAX
+        for i in 0..next.rows.len() {
+            let n = next.rows[i].new_line
+            if n == 0 { continue }
+            let delta = if n > line { n - line } else { line - n }
+            if delta < distance { next.cursor = i; distance = delta }
+            if delta == 0 { break }
+        }
+    }
+    let offset = s.cursor - s.top
+    next.top = if next.cursor > offset { next.cursor - offset } else { 0 }
+    next
+}
+
+priv fn refresh(mut s: Review) needs { std.sys.Process, std.sys.Fs } {
+    let line = if s.rows.is_empty() { 1 } else { edit_line(s.rows, s.cursor) }
+    let next = refreshed(s, line) catch {
+        std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; return },
+        std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; return }
+    }
+    s = move next
+}

@@ -1,4 +1,4 @@
-namespace lumen
+namespace revy
 
 // A file shares one bounded token buffer across both panes.
 @derive(Copy)
@@ -86,7 +86,7 @@ priv fn scan(mut lexer: Scanner, text: str, mut scratch: Vec<syntax.Span>,
 priv fn highlight(path: str, mut rows: Vec<Row>) -> Vec<Token> {
     let lang = language(path)
     let tokens: Vec<Token> = []
-    let go = lang == "go"
+    let go = lang == "go" && syntax.lang_from_name(lang) == .Plain
     if !go && syntax.lang_from_name(lang) == .Plain { return tokens }
     let old = Scanner { native: syntax.start(lang), go }
     let new = Scanner { native: syntax.start(lang), go }

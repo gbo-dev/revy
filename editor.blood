@@ -1,7 +1,7 @@
-namespace lumen
+namespace revy
 
 priv fn editor_name() -> str needs { std.sys.Env } {
-    for key in ["LUMEN_EDITOR", "VISUAL", "EDITOR"] {
+    for key in ["REVY_EDITOR", "VISUAL", "EDITOR"] {
         if std.sys.Env.var(key) is .Some(value) {
             if !value.trim().is_empty() { return value.clone() }
         }
@@ -58,50 +58,16 @@ priv fn launch(path: str, line: u64) -> str needs { std.sys.Env, std.sys.Fs, std
         stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true
     }
     let status = std.sys.run_raw_inherit(command, options) catch {
-        std.sys.IoError { .. } => { return "Cannot launch editor. Check LUMEN_EDITOR" }
+        std.sys.IoError { .. } => { return "Cannot launch editor. Check REVY_EDITOR" }
     }
     if status == (std.sys.Exit.Code { code: 0 }) { "" } else { "Editor exited unsuccessfully" }
-}
-
-priv fn refreshed(s: Review, line: u64) -> Review needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let files = list_files()?
-    let next = Review { files: move files, focus: s.focus, help: s.help }
-    if next.files.is_empty() { return next }
-    next.file = std.num.min(s.file, next.files.len() - 1)
-    for i in 0..next.files.len() {
-        if next.files[i].path == s.files[s.file].path { next.file = i; break }
-    }
-    load(mut next)?
-    if next.files[next.file].path != s.files[s.file].path { return next }
-
-    let current = s.rows[s.cursor]
-    if s.cursor < next.rows.len() && next.rows[s.cursor].old_line == current.old_line
-        && next.rows[s.cursor].new_line == current.new_line && next.rows[s.cursor].left == current.left {
-        next.cursor = s.cursor
-    } else {
-        let distance = std.u64.MAX
-        for i in 0..next.rows.len() {
-            let n = next.rows[i].new_line
-            if n == 0 { continue }
-            let delta = if n > line { n - line } else { line - n }
-            if delta < distance { next.cursor = i; distance = delta }
-            if delta == 0 { break }
-        }
-    }
-    let offset = s.cursor - s.top
-    next.top = if next.cursor > offset { next.cursor - offset } else { 0 }
-    next
 }
 
 priv fn edit_current(mut s: Review) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let line = edit_line(s.rows, s.cursor)
     let notice = launch(s.files[s.file].path, line)
-    let next = refreshed(s, line) catch {
-        std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; return },
-        std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; return }
-    }
-    s = move next
-    s.notice = move notice
+    refresh(mut s)
+    if !notice.is_empty() { s.notice = move notice }
 }
 
 test "edit targets working-tree lines across deletions and hunk gaps" {

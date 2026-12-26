@@ -1,6 +1,17 @@
 # Reviewing local changes
 
-Run `lumen-blood` from the directory you want to review.
+Run `revy` from the directory you want to review.
+
+| Command | Comparison |
+| --- | --- |
+| `revy` or `revy @` | HEAD against the working tree |
+| `revy @~1` | Parent of HEAD against the working tree |
+| `revy main..@` | Two revision endpoints |
+| `revy main...@` | Merge base with main against HEAD |
+| `revy show [REV]` | One commit, default HEAD, first parent for merges |
+| `revy --watch [REV]` | Follow working-tree changes, including when initially clean |
+
+Git resolves revisions. Working-tree comparisons include non-ignored untracked files. Historical comparisons exclude them and disable editor handoff. Watch mode observes the launch directory recursively and skips Git metadata. Use `r` for changes outside the watched tree or changes to Git references alone. Moving references are resolved by Git on each request.
 
 | Keys | Action |
 | --- | --- |
@@ -10,12 +21,22 @@ Run `lumen-blood` from the directory you want to review.
 | Ctrl+h / Ctrl+l | Previous / next file |
 | z | Toggle the file sidebar on wide terminals |
 | ? | Toggle key hints |
+| v | Toggle viewed status for the displayed patch |
+| r | Refresh files and the selected patch |
 | e | Open the working-tree file in an external editor |
 | q | Quit |
 
 Terminals that send the same byte for Backspace and Ctrl+h will move to the previous file with either key.
 
-The viewer lists tracked changes against HEAD and non-ignored untracked paths under the working directory. It asks Git for one patch at a time. At 100 columns the file list appears. The header counts additions and deletions in the selected file. Each gutter shows its own source line number. Deletions and additions pair by order. Short, similar ASCII pairs highlight the differing span. Long lines clip at pane boundaries. File reads are synchronous and require UTF-8 text paths. Renames appear as removal and addition. Returning from the editor refreshes the review. Restart to pick up other external changes.
+Revy asks Git for one patch at a time. At 100 columns the file list appears. The header counts additions and deletions in the selected file. Each gutter shows its own source line number. Deletions and additions pair by order. Short, similar ASCII pairs highlight the differing span. Long lines clip at pane boundaries. File reads are synchronous and require UTF-8 text paths. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
+
+The dim `╱` pattern marks the missing side of an addition or deletion.
+
+## Viewed files
+
+Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
+
+State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
 
 ## Syntax highlighting
 

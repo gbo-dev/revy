@@ -6,11 +6,11 @@ default:
 
 # Build the native viewer.
 build:
-    {{blood}} build --release -o lumen
+    {{blood}} build --release -o revy
 
 # Review changes in the given Git working directory.
 run repo=invocation_directory(): build
-    cd "{{repo}}" && "{{justfile_directory()}}/lumen"
+    cd "{{repo}}" && "{{justfile_directory()}}/revy"
 
 # Check the package, tests and lints.
 check:
@@ -34,7 +34,7 @@ perf: build
     python3 perf.py
 
 # Run correctness checks and enforce the performance requirements.
-verify: check perf editor-test
+verify: check perf editor-test viewed-test refresh-test
 
 # Check terminal handoff, line targeting, refresh and editor failure.
 editor-test: build
@@ -43,4 +43,12 @@ editor-test: build
 # Install the release binary under a separate name from the Rust viewer.
 install: build
     mkdir -p "$HOME/.local/bin"
-    install -m 755 lumen "$HOME/.local/bin/lumen-blood"
+    install -m 755 revy "$HOME/.local/bin/revy"
+
+# Check viewed state, XDG fallback and change detection in a disposable repository.
+viewed-test: build
+    python3 -B viewed_test.py
+
+# Exercise Git revisions, manual refresh and native filesystem notifications.
+refresh-test: build
+    python3 -B refresh_test.py

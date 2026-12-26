@@ -1,4 +1,4 @@
-namespace lumen
+namespace revy
 
 // Only raw strings and block comments survive a Go source line.
 @derive(Copy, Eq)

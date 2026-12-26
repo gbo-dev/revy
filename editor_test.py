@@ -15,7 +15,7 @@ from perf import EXE, read_until
 def run(root, editor, warning=None):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
-    env = dict(os.environ, TERM="xterm-256color", LUMEN_EDITOR=editor,
+    env = dict(os.environ, TERM="xterm-256color", REVY_EDITOR=editor,
                VISUAL="unused", EDITOR="unused", PATH=f"{root.parent}:{os.environ['PATH']}")
     proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, env=env)
     try:

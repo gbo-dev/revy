@@ -5,3 +5,19 @@ Use Git to list changes and generate one patch at a time. This keeps Git semanti
 Project each hunk into rows carrying old and new source coordinates. Keep the terminal and editor separate from patch parsing. Editor handoff releases the terminal and restores the review by path and source line. Highlighting consumes sanitized source and has a fixed budget per patch.
 
 Keep this implementation while it meets the [requirements](../requirements.md). If a different language becomes worthwhile, carry the terminal workloads and behavioral checks across. Compare the same interactions before replacing working code.
+
+## Repository and service boundaries
+
+Git owns object storage, revision resolution, worktree discovery and diff generation. Use machine-readable CLI output and literal paths. Avoid reading Git's private files. If Git startup dominates profiling, batch reads through a persistent `git cat-file` process before adding a library.
+
+Keep credentials and TLS outside the viewer. Use authenticated provider clients for future remote adapters. Revisit this boundary before introducing any direct networking. Blood's [security policy](https://github.com/anomalyco/blood/blob/dev/.github/SECURITY.md) documents the current limitations.
+
+## Local progress
+
+Use the [XDG state directory](https://specifications.freedesktop.org/basedir/latest/) on both supported platforms. Each mark is an atomically replaced file keyed by working directory and relative path. Store a BLAKE3 fingerprint of Git's full-index patch, never the source text. This is a local cache comparison with no authentication or security role. Check marks when patches load to preserve lazy loading. A change to Git's patch formatting may require reviewing a file again.
+
+## Refresh
+
+Watch mode uses Blood's recursive inotify backend on Linux and FSEvents on macOS. Attach before loading so changes during startup can trigger another refresh. Check the coalesced event queue every 150 ms while waiting for input. Only rerun Git on events, overflow or explicit refresh. An ordinary review has no watcher or periodic timer.
+
+Build the replacement review separately. Keep the selected path and closest working-tree line when available. Keep the last snapshot on Git failure. Empty comparisons remain navigable in watch mode so a new change can restart review.

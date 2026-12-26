@@ -6,6 +6,6 @@
 *.exp
 *.o
 *.obj
-/lumen
+/revy
 
 __pycache__/

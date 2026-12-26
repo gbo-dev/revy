@@ -1,0 +1,42 @@
+namespace revy
+
+priv const HELP: str = "Usage: revy [--watch] [REV | A..B | A...B]\n       revy show [REV]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
+
+priv struct Comparison {
+    rev: str = "HEAD"
+    show: bool = false
+    live: bool = false
+    worktree: bool = true
+}
+
+priv fn parse(args: Vec<str>) -> Option<Comparison> {
+    let c = Comparison {}
+    let given = false
+    for arg in args {
+        if arg == "--watch" { c.live = true; continue }
+        if arg == "show" && !given && !c.show { c.show = true; continue }
+        if given || arg.is_empty() || arg.starts_with("-") { return .None }
+        c.rev = arg.clone()
+        given = true
+    }
+    let range = c.rev.contains("..")
+    if c.show && range { return .None }
+    c.worktree = !c.show && !range
+    if !c.worktree && c.live { return .None }
+    .Some(move c)
+}
+
+priv fn diff_args(c: Comparison) -> Vec<str> {
+    let args: Vec<str> = ["--literal-pathspecs"]
+    if c.show {
+        args.push("show")
+        args.push("--format=")
+        args.push("--diff-merges=first-parent")
+    } else { args.push("diff") }
+    args.push("--no-ext-diff")
+    args.push("--no-textconv")
+    args.push("--no-color")
+    args.push("--no-renames")
+    args.push("--relative")
+    args
+}
