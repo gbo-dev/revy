@@ -51,7 +51,7 @@ def drain(fd, quiet):
         os.read(fd, 65536)
 
 
-def run(root, exercise):
+def run(root, *, keys=b"", switch=False, idle=False):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
     start = time.perf_counter()
@@ -63,12 +63,13 @@ def run(root, exercise):
         launch = (time.perf_counter() - start) * 1000
         if b"-before" not in frame or b"+after" not in frame:
             raise RuntimeError("Incomplete initial frame")
-        if exercise:
+        if idle or keys:
             # Drain trailing cursor instructions before observing idle behavior.
             drain(master, 0.02)
-            if select.select([master], [], [], 1)[0]:
+            if idle and select.select([master], [], [], 1)[0]:
                 raise RuntimeError("Unexpected output while idle")
-            for key in b"j" * 100 + b"k" * 100:
+        if keys:
+            for key in keys:
                 start = time.perf_counter()
                 os.write(master, bytes([key]))
                 if not select.select([master], [], [], 2)[0]:
@@ -76,6 +77,7 @@ def run(root, exercise):
                 samples.append((time.perf_counter() - start) * 1000)
                 os.read(master, 65536)
                 drain(master, 0.001)
+        if switch:
             os.write(master, b"\x0c")
             read_until(master, b"UNTRACKED")
             os.write(master, b"\x08")
@@ -95,14 +97,38 @@ def run(root, exercise):
         os.close(slave)
 
 
+SCROLL = b"j" * 100 + b"k" * 100
+
+
+def profile():
+    workloads = [
+        ("launch", {}),
+        ("200 cursor moves", {"keys": b"jk" * 100}),
+        ("200 scroll motions", {"keys": SCROLL}),
+        ("two file switches", {"switch": True}),
+        ("combined", {"keys": SCROLL, "switch": True}),
+    ]
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        fixture(root, "go")
+        run(root)
+        print("Go fixture, median of five processes, milliseconds")
+        print(f"{'workload':22} {'launch':>8} {'user':>8} {'system':>8} {'CPU':>8}")
+        for label, kwargs in workloads:
+            runs = [run(root, **kwargs) for _ in range(5)]
+            values = [(t, u.ru_utime * 1000, u.ru_stime * 1000,
+                       (u.ru_utime + u.ru_stime) * 1000) for t, _, u in runs]
+            print(f"{label:22}", " ".join(f"{statistics.median(v):8.2f}" for v in zip(*values)))
+
+
 def measure(suffix):
     print(f"Reviewing .{suffix}")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         fixture(root, suffix)
-        run(root, False)
-        launches = [run(root, False)[0] for _ in range(5)]
-        _, samples, usage = run(root, True)
+        run(root)
+        launches = [run(root)[0] for _ in range(5)]
+        _, samples, usage = run(root, keys=SCROLL, switch=True, idle=True)
     rss_unit = 1 if sys.platform == "darwin" else 1024
     metrics = [
         ("launch median ms", statistics.median(launches), 50),
@@ -117,4 +143,7 @@ def measure(suffix):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--profile"]:
+        profile()
+        sys.exit(0)
     sys.exit(max(measure(ext) for ext in ("txt", "rs", "go")))

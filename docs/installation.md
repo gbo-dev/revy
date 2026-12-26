@@ -26,6 +26,17 @@ mkdir -p ~/.local/bin
 install -m 755 revy ~/.local/bin/revy
 ```
 
+## Profiling
+
+Run `just profile` or `python3 perf.py --profile` after building. Each row measures a separate process from startup to exit, including any Git children accounted for by the OS. Compare rows with the launch baseline. The profile uses a Go patch and reports medians. Use `just verify` for the acceptance gates.
+
+On macOS compare the system Git launcher with the developer toolchain binary in a temporary environment. This leaves your normal PATH unchanged.
+
+```sh
+just profile
+PATH="$(dirname "$(xcrun -f git)"):$PATH" just profile
+```
+
 ## Compiler upgrades
 
 The project pins the compiler in package.blood and locks dependencies in package.lock. Run `just updates` for an on-demand update check. Run `(cd ~ && ~/.blood/bin/blood update)` to update the user default, then `just pin X.Y.Z` here to adopt and test that version. Keep both files together. If a release breaks the build, restore both files from the last working snapshot.

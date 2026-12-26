@@ -52,3 +52,7 @@ viewed-test: build
 # Exercise Git revisions, manual refresh and native filesystem notifications.
 refresh-test: build
     python3 -B refresh_test.py
+
+# Profile launch, navigation and file switching separately on a Go fixture.
+profile: build
+    python3 perf.py --profile
