@@ -18,7 +18,7 @@ def review(root, env, initial, toggle=None):
     proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, env=env)
     try:
         frame = read_until(master, b"q quit")
-        assert initial in frame and "╱".encode() in frame, frame
+        assert initial in frame and "╱".encode() not in frame, frame
         if toggle:
             os.write(master, b"v")
             read_until(master, toggle)

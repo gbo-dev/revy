@@ -44,6 +44,7 @@ priv struct Review {
     progress: str = ""
     patch_id: str = ""
     identity: str = ""
+    sections: Vec<str> = []
     context: Context = Context {}
     rows: Vec<Row> = []
     tokens: Vec<Token> = []
@@ -145,6 +146,27 @@ priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs
     display_patch(mut s, patch, project(patch))
 }
 
+// Keep labels from the original patch even when expanded context merges hunks.
+priv fn hunk_sections(patch: str) -> Vec<str> {
+    let labels: Vec<str> = []
+    let at: u64 = 0
+    while at < patch.len() {
+        if at != 0 || !patch.starts_with("@@ -") {
+            let offset = patch[at..].find("\n@@ -") ?? patch.len()
+            if offset == patch.len() { break }
+            at += offset + 1
+        }
+        let end = at + (patch[at..].find("\n") ?? (patch.len()-at))
+        let header = patch[at..end]
+        let split = header.find(" @@ ") ?? header.len()
+        if split < header.len() && header.len() <= 512 {
+            labels.push(terminal.sanitize_visible(header[split+4..].trim().replace("\t", " ")))
+        } else { labels.push("") }
+        at = end
+    }
+    labels
+}
+
 priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { std.sys.Fs } {
     // A vanished path occupies the last slot only while its patch is open.
     if s.update == .Gone && s.file + 1 < s.files.len() {
@@ -158,6 +180,7 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
     follow_file(mut s.tree, s.file)
     s.context = Context {}
     s.identity = identity(patch)
+    s.sections = hunk_sections(patch)
     s.patch_id = fingerprint(patch)
     s.progress = ""
     let mark = read_mark(s.dir, f, s.patch_id, mut s.progress) catch {

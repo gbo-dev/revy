@@ -35,17 +35,6 @@ Protect the [performance budgets](requirements.md) throughout. Prioritize progre
 
 ## 1. Everyday review
 
-### Give the code room
-
-- Keep the borderless default. Emphasize changed tokens, keep context legible and make pane focus, additions, deletions and review state clear without color in both themes. Try a quieter missing-side fill in place of repeated slashes. Mark clipped edges.
-- Consider showing the useful function or section name from Git's hunk header.
-- Give the footer a clear order. Show the comparison and path, then progress, live changes and the most useful action. Drop redundant mode labels before clipping the filename or hiding a warning.
-
-```text
-main  README.md  +5 −4             1/2 hunks     8/23 viewed     ? help
-main  README.md  +5 −4          ● watching    2 changed    8/23 viewed
-```
-
 ### Make scope easy to inspect
 
 Explore bounded rename detection so moves are easier to distinguish from rewrites.

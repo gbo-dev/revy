@@ -1,6 +1,7 @@
 """Check Git comparisons and live changes against a real temporary working tree."""
 
 from contextlib import contextmanager
+from functools import partial
 import fcntl
 import os
 from pathlib import Path
@@ -10,7 +11,9 @@ import subprocess
 import tempfile
 import termios
 
-from perf import EXE, read_until
+from perf import EXE, read_until as read_raw_until
+
+read_until = partial(read_raw_until, strip_styles=True)
 
 
 @contextmanager
@@ -107,6 +110,8 @@ with tempfile.TemporaryDirectory() as directory:
     # Full context merges the Git hunks. The viewer must retain both stops.
     lines = [f"source_{i:03}\n" for i in range(120)]
     lines[0] = "BEGIN_FILE\n"
+    lines[21] = "func firstSection()\n"
+    lines[91] = "func secondSection()\n"
     file.write_text("".join(lines))
     git("add", "story.txt")
     git("commit", "-qm", "distant changes")
@@ -120,6 +125,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert (b"[1] Files" in frame) == (width >= 120)
             assert b"first replacement" in frame and b"second replacement" in frame
             assert b"63 unchanged lines" in frame
+            assert b"firstSection" in frame and b"secondSection" in frame, frame
     with viewer(root, width=80, height=6) as fd:
         read_until(fd, b"q quit")
         os.write(fd, b"Jj")
@@ -360,14 +366,14 @@ with tempfile.TemporaryDirectory() as directory:
             os.write(fd, b"F")
             read_until(fd, b"q quit")
             os.write(fd, b"\x0a")
-            read_until(fd, b"PINNED-b")
+            read_until(fd, b"PINNED")  # Only b uses uppercase. The unchanged dash may be skipped.
             os.write(fd, b"r")
             read_until(fd, b"UPDATE")
             git("branch", "-D", "moving")
             os.write(fd, b"r")
             read_until(fd, b"refresh failed")
             os.write(fd, b"\x0b")
-            read_until(fd, b"updated-a")
+            read_until(fd, b"updated")  # Only a uses lowercase.
     print("Moving historical references stay pinned until successful refresh")
 
 with tempfile.TemporaryDirectory() as directory:

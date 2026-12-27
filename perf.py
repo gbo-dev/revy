@@ -4,6 +4,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import statistics
 import struct
@@ -32,7 +33,7 @@ def fixture(root, suffix):
         (root / f"b{i:02}.txt").write_text("UNTRACKED\n")
 
 
-def read_until(fd, token):
+def read_until(fd, token, *, strip_styles=False):
     deadline = time.monotonic() + 3
     data = bytearray()
     while token not in data:
@@ -40,6 +41,9 @@ def read_until(fd, token):
         if not select.select([fd], [], [], remaining)[0]:
             raise RuntimeError(f"Missing {token!r}, last output {data[-160:]!r}")
         data.extend(os.read(fd, 65536))
+        if strip_styles:
+            # Inline color and underline changes can split a visible word.
+            data[:] = re.sub(rb"\x1b\[[0-9;]*m", b"", data)
     return data
 
 
