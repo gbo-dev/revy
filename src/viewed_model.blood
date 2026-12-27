@@ -8,11 +8,14 @@ priv struct Progress {
     saved: u8 = 0
     expected: u8 = 0
     pending: bool = false
+    checkpoint: bool = false
+    since: bool = false
+    broken: bool = false
     mark: Mark = .Unread
 }
 
 @derive(Copy, Eq, Hash)
-priv enum Change { Toggle, Replace, Reopen, Load }
+priv enum Change { Toggle, Replace, Reopen, Load, Compare, Stale }
 
 @derive(Copy)
 priv struct ViewedModel {}
@@ -21,18 +24,35 @@ priv fn transition(s: Progress, action: Change) -> Progress needs { std.sys.Fs }
     let patch = if action == .Replace { 3 - s.patch } else { s.patch }
     let file = File { path: "review.go", label: "review.go", fresh: false, mark: s.mark }
     let r = Review { files: [move file], dir: "/state", patch_id: "$patch" }
+    // A two-row full patch and a one-row delta have distinct coordinates.
+    // Model Git's response with a matching or stale destination identity.
+    r.identity = "index base..$patch"
+    r.rows = project("@@ -1,2 +1,2 @@\n context\n-base\n+$patch\n")
+    r.cursor = 1
+    r.top = 1
+    let delta = "index previous..$patch\n@@ -2 +2 @@\n-previous\n+$patch\n"
+    if s.since && (action == .Compare || action == .Toggle) { enter_since(mut r, delta) }
     let path = "/state/${fingerprint("review.go")}"
     if s.saved != 0 {
         std.sys.Fs.make_dir_all(r.dir)?
         std.sys.Fs.write_atomic(path, "${s.saved}")?
     }
     let expected = s.expected
+    let checkpoint = s.checkpoint
+    let since = false
     match action {
+        .Compare => {
+            since = !s.since
+            if s.since { leave_since(mut r) } else { enter_since(mut r, delta) }
+        }
+        .Stale => { enter_since(mut r, "index previous..stale\n@@ -2 +2 @@\n-old\n+wrong\n") }
         .Toggle => {
             toggle_viewed(mut r)?
             expected = if s.expected == patch { 0 } else { patch }
+            checkpoint = expected != 0
         }
         .Reopen => {
+            checkpoint = false
             r.files[0].mark = .Unread
             restore_marks(mut r)?
         }
@@ -47,7 +67,11 @@ priv fn transition(s: Progress, action: Change) -> Progress needs { std.sys.Fs }
         saved = if data == "1" { 1 } else if data == "2" { 2 } else { 3 }
     }
     let pending = action == .Reopen && expected != 0
-    Progress { patch, saved, expected, pending, mark: r.files[0].mark }
+    let full = if since { r.original.rows.len() == 2 && r.original.cursor == 1 && r.original.top == 1 }
+               else { r.original.rows.is_empty() && r.rows.len() == 2 && r.cursor == 1 && r.top == 1 }
+    let broken = !full || r.patch_id != "$patch" || r.cursor >= r.rows.len() ||
+        r.rows[r.cursor].right != "+$patch" || (since && (r.rows.len() != 1 || r.rows[0].left != "-previous"))
+    Progress { patch, saved, expected, pending, checkpoint, since, broken, mark: r.files[0].mark }
 }
 
 impl verify.Model<Progress, Change> for ViewedModel {
@@ -57,17 +81,24 @@ impl verify.Model<Progress, Change> for ViewedModel {
         out.push(.Replace)
         out.push(.Reopen)
         if !s.pending { out.push(.Toggle) }
+        if s.checkpoint && s.mark == .Changed {
+            out.push(.Compare)
+            if !s.since { out.push(.Stale) }
+        }
     }
     fn step(_m: Self, s: Progress, action: Change) -> Option<Progress> {
         provide { std.sys.MemFs } {
             let next = transition(s, action) catch {
-                std.sys.IoError { .. } => { return .None },
-                std.Malformed { .. } => { return .None }
+                std.sys.IoError { .. } => { return .Some(Progress { broken: true }) },
+                std.Malformed { .. } => { return .Some(Progress { broken: true }) }
             }
             .Some(next)
         }
     }
     fn check(_m: Self, s: Progress, mut broken: Vec<verify.FailureId>) {
+        if s.broken {
+            broken.push(verify.FailureId.invariant("since", .Custom("invalid projection or patch identity")))
+        }
         if s.saved != s.expected {
             broken.push(verify.FailureId.invariant("persist", .Custom("wrong saved patch")))
         }
@@ -80,11 +111,11 @@ impl verify.Model<Progress, Change> for ViewedModel {
 
 impl verify.Named<Change> for ViewedModel {
     fn action_name(_m: Self, action: Change) -> str {
-        match action { .Toggle => "toggle", .Replace => "replace", .Reopen => "reopen", .Load => "load" }
+        match action { .Compare => "d", .Stale => "stale diff", .Toggle => "toggle", .Replace => "replace", .Reopen => "reopen", .Load => "load" }
     }
 }
 
-test "viewed marks remain consistent across arbitrary edits, toggles and restarts" {
+test "viewed marks remain consistent across edits, since-viewed comparisons, toggles and restarts" {
     let spec = verify.spec<ViewedModel, Progress, Change>(ViewedModel {})
     let proof = spec.try_explore(.{ name: "viewed" }).verdict
     proof.assert_proved()

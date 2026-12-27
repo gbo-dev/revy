@@ -112,10 +112,15 @@ priv fn swap_projection(mut s: Review) {
     std.mem.swap(mut s.removed, mut s.original.removed)
 }
 
+priv fn leave_since(mut s: Review) {
+    if s.original.rows.is_empty() { return }
+    swap_projection(mut s)
+    s.original = Projection {}
+}
+
 priv fn toggle_since(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     if !s.original.rows.is_empty() {
-        swap_projection(mut s)
-        s.original = Projection {}
+        leave_since(mut s)
         return
     }
     if !s.comparison.worktree { s.notice = "Since viewed requires a working tree"; return }
@@ -136,7 +141,12 @@ priv fn toggle_since(mut s: Review, mut io: Console) needs { std.sys.Process, st
         std.sys.Nonzero { .. } => { s.notice = "Git failed to compare viewed snapshot"; return }
     }
     if patch.is_empty() && matches_blob(checkpoint.text, new_blob(s.identity)) { s.notice = "No text changes since viewed"; return }
-    if new_blob(identity(patch)) != new_blob(s.identity) { s.notice = "File changed. Press r to refresh"; return }
+    enter_since(mut s, patch)
+}
+
+priv fn enter_since(mut s: Review, patch: str) {
+    let blob = new_blob(s.identity)
+    if blob.is_empty() || new_blob(identity(patch)) != blob { s.notice = "File changed. Press r to refresh"; return }
     swap_projection(mut s)
     s.sections = hunk_sections(patch)
     set_rows(mut s, project(patch))

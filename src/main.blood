@@ -417,7 +417,6 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             if motion == 'v' || (motion == ' ' && shown_mark(s) != .Viewed) {
                 toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state"; continue } }
-                if !s.original.rows.is_empty() { toggle_since(mut s, mut io) }
             }
             if motion == 'v' || !s.notice.is_empty() { continue }
             let target = outstanding(s)
