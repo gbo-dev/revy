@@ -6,7 +6,7 @@ default:
 
 # Build the native viewer.
 build:
-    {{blood}} build --release -o revy
+    "{{blood}}" build --release -o revy
 
 # Review changes in the given Git working directory.
 run repo=invocation_directory(): build
@@ -14,50 +14,50 @@ run repo=invocation_directory(): build
 
 # Check the package, tests and lints.
 check:
-    {{blood}} check
-    {{blood}} test
-    {{blood}} lint
+    "{{blood}}" check
+    "{{blood}}" test
+    "{{blood}}" lint
 
 # Check for stable Blood releases without changing the toolchain.
 updates:
-    cd "$HOME" && {{blood}} update --check
+    cd "$HOME" && "{{blood}}" update --check
 
 # Adopt an installed compiler version and verify its library snapshot.
 pin version:
-    {{blood}} toolchain use "{{version}}"
-    {{blood}} pkg lock
+    "{{blood}}" toolchain use "{{version}}"
+    "{{blood}}" pkg lock
     just check
     just build
 
 # Enforce the local review performance budgets with a real pseudo-terminal.
 perf: build
-    python3 perf.py
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/perf.py
 
 # Run correctness checks and enforce the performance requirements.
 verify: check perf editor-test viewed-test refresh-test cancel-test
 
 # Check terminal handoff, line targeting, refresh and editor failure.
 editor-test: build
-    python3 -B editor_test.py
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/editor_test.py
 
-# Install the release binary under a separate name from the Rust viewer.
+# Install the release binary in the user’s local bin directory.
 install: build
     mkdir -p "$HOME/.local/bin"
     install -m 755 revy "$HOME/.local/bin/revy"
 
 # Check viewed state, XDG fallback and change detection in a disposable repository.
 viewed-test: build
-    python3 -B viewed_test.py
-    python3 -B revalidate_test.py
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/viewed_test.py
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/revalidate_test.py
 
 # Exercise Git revisions, manual refresh and native filesystem notifications.
 refresh-test: build
-    python3 -B refresh_test.py
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/refresh_test.py
 
 # Profile launch, navigation and file switching separately on a Go fixture.
 profile: build
-    python3 perf.py --profile
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/perf.py --profile
 
 # Interrupt stalled Git groups and verify the previous patch remains usable.
 cancel-test: build
-    python3 -B cancel_test.py
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/cancel_test.py

@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import termios
 
-from perf import EXE, read_until
+from terminal import EXE, read_until
 
 
 @contextmanager

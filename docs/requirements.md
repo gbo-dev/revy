@@ -4,7 +4,7 @@ Support Go source highlighting without requiring Go at runtime. Keep the review 
 
 Fast startup makes short reviews worthwhile. Scrolling should keep up with held keys, and an open review should leave CPU and memory available for the editor and build.
 
-Run `just verify` on an otherwise idle development machine with Python 3 and a warm filesystem cache. The [benchmark](../perf.py) enforces these limits. A failure deserves investigation before changing a budget.
+Run `just verify` on an otherwise idle development machine with Python 3 and a warm filesystem cache. The [benchmark](../tests/perf.py) enforces these limits. A failure deserves investigation before changing a budget.
 
 | Metric | Limit |
 | --- | ---: |
@@ -23,6 +23,6 @@ Navigation must allocate zero heap objects during state transitions. Blood enfor
 
 `blood check` checks types, ownership and service requirements. `blood test` exercises selected behavior. The navigation test enumerates single-step transitions over a finite fixture, including the pending prefix, and enforces `@budget(max_heap_allocs: 0)` while each motion runs. This budget excludes drawing and Git. These navigation tests cover single steps.
 
-[Viewed-state verification](../viewed_model.blood) uses Blood’s model checker to exhaust reachable sequences of loads, replacements, toggles and restarts for one path and two patch identities. It runs the actual persistence functions against an in-memory filesystem and compares their results with the last acknowledged identity. Only a proved result passes. This scope assumes successful filesystem operations, distinct fingerprints and one writer.
+[Viewed-state verification](../src/viewed_model.blood) uses Blood’s model checker to exhaust reachable sequences of loads, replacements, toggles and restarts for one path and two patch identities. It runs the actual persistence functions against an in-memory filesystem and compares their results with the last acknowledged identity. Only a proved result passes. This scope assumes successful filesystem operations, distinct fingerprints and one writer.
 
 Pseudo-terminal tests drive the built executable against disposable Git repositories. They cover editor handoff, viewed marks, Git comparisons and live refresh. The performance workloads measure ordinary reviews. Watch mode can wake to drain native events but must avoid periodic Git polling.

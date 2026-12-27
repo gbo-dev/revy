@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import termios
 
-from perf import EXE, read_until as read_raw_until
+from terminal import EXE, read_until as read_raw_until
 
 read_until = partial(read_raw_until, strip_styles=True)
 

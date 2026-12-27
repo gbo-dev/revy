@@ -11,7 +11,7 @@ import tempfile
 import termios
 import time
 
-from perf import EXE, read_until
+from terminal import EXE, read_until
 
 
 def gone(pid):

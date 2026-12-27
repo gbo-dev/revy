@@ -4,7 +4,6 @@ import fcntl
 import os
 from pathlib import Path
 import pty
-import re
 import select
 import statistics
 import struct
@@ -14,7 +13,7 @@ import tempfile
 import termios
 import time
 
-EXE = Path(__file__).with_name("revy").resolve()
+from terminal import EXE, read_until
 
 
 def fixture(root, suffix):
@@ -31,20 +30,6 @@ def fixture(root, suffix):
     path.write_text(("after(99, false); // new\n" if code else "after\n") * 2000)
     for i in range(31):
         (root / f"b{i:02}.txt").write_text("UNTRACKED\n")
-
-
-def read_until(fd, token, *, strip_styles=False):
-    deadline = time.monotonic() + 3
-    data = bytearray()
-    while token not in data:
-        remaining = max(0, deadline - time.monotonic())
-        if not select.select([fd], [], [], remaining)[0]:
-            raise RuntimeError(f"Missing {token!r}, last output {data[-160:]!r}")
-        data.extend(os.read(fd, 65536))
-        if strip_styles:
-            # Inline color and underline changes can split a visible word.
-            data[:] = re.sub(rb"\x1b\[[0-9;]*m", b"", data)
-    return data
 
 
 def drain(fd, quiet):

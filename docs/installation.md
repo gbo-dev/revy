@@ -1,35 +1,45 @@
 # Installation and development
 
-Target Arch Linux and macOS with Git, [Blood](https://github.com/anomalyco/blood) and [just](https://just.systems/). The recipes look for Blood at `~/.blood/bin/blood`. Override with `BLOOD`. Tests that drive a pseudo-terminal require Python 3.
+Revy targets macOS and Arch Linux. You need Git and a UTF-8 terminal to use it. To build from source, install [Blood](https://github.com/anomalyco/blood#get-started) and [just](https://just.systems/). The compiler version is pinned in [package.blood](../package.blood).
+
+## Build and try it
+
+From the root of a Revy checkout, install the pinned toolchain if needed and build the executable.
 
 ```sh
+blood toolchain install 0.0.23
 just build
-just run /path/to/repository
-just verify
-just install
+./revy --help
+./revy show
 ```
 
-Installation writes `~/.local/bin/revy`, replacing any previous installation there. Add that directory to PATH. For a local release, run verification and distribute the resulting host-specific `revy` executable. The viewer requires Git at runtime.
+`./revy show` opens the latest commit, even in a clean checkout. Press `q` to exit. To try your own changes without installing, run `just run /path/to/repository`. The target repository needs at least one commit.
 
-With Blood on PATH the equivalent commands are
+Recipes use `~/.blood/bin/blood`. If Blood is installed elsewhere, set `export BLOOD="$(command -v blood)"`. You can also build without just using `blood build --release -o revy`.
+
+## Install or remove
 
 ```sh
-blood check
-blood test
-blood lint
-blood build --release -o revy
-python3 perf.py
-python3 -B editor_test.py
-python3 -B viewed_test.py
-python3 -B refresh_test.py
-python3 -B cancel_test.py
-mkdir -p ~/.local/bin
-install -m 755 revy ~/.local/bin/revy
+just install
+export PATH="$HOME/.local/bin:$PATH"
+revy --help
 ```
+
+Installation replaces `~/.local/bin/revy`. Add the PATH line to your shell profile if needed. To uninstall, remove that executable. Your [settings](configuration.md) and [review history](usage.md#viewed-files) remain on disk.
+
+## Development
+
+Run `just` to list recipes. Terminal tests and benchmarks need Python 3.9 or later and use only its standard library. They create temporary Git repositories and use a local remote for pull request tests.
+
+| Command | What it checks |
+| --- | --- |
+| `just check` | Compiler checks, Blood tests and lint |
+| `just perf` | Release build against the [performance budgets](requirements.md) |
+| `just verify` | All of the above plus editor, review state, refresh and cancellation tests |
 
 ## Profiling
 
-Run `just profile` or `python3 perf.py --profile` after building. Each row measures a separate process from startup to exit, including any Git children accounted for by the OS. Compare rows with the launch baseline. The profile uses a Go patch and reports medians. Use `just verify` for the acceptance gates.
+Run `just profile` or `python3 tests/perf.py --profile` after building. Each row measures a separate process from startup to exit, including any Git children accounted for by the OS. Compare rows with the launch baseline. The profile uses a Go patch and reports medians. Use `just verify` for the acceptance gates.
 
 On macOS the Revy and children columns sample CPU just before quit. Children include Git and toolchain discovery. The total includes shutdown. Each column reports its own median, so the two samples may not add up to the total.
 
