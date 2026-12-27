@@ -191,3 +191,28 @@ with tempfile.TemporaryDirectory() as directory:
         frame = read_until(fd, b"q quit")
         assert b"Invalid Revy config" in frame and "┬".encode() not in frame
     print("XDG config, flag precedence and invalid layout recovery passed")
+
+    config.unlink()
+    # Local-only GitHub-style pull ref, with a known base and two commits.
+    git("add", "story.txt")
+    git("commit", "-qm", "base for stack")
+    git("branch", "stack-base")
+    for value in ["STACK_ONE", "STACK_TWO"]:
+        file.write_text(value + "\n")
+        git("add", "story.txt")
+        git("commit", "-qm", value)
+    with viewer(root, "--stacked", "stack-base..HEAD") as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"STACK_ONE" in frame and b"1/2" in frame
+        os.write(fd, b"\x0c")
+        read_until(fd, b"STACK_TWO")
+        os.write(fd, b"\x08")
+        read_until(fd, b"1/2")
+    git("remote", "add", "origin", str(root))
+    git("update-ref", "refs/pull/42/head", "HEAD")
+    with viewer(root, "pr", "42", "stack-base") as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"PR #42" in frame and b"STACK_TWO" in frame
+        os.write(fd, b"e")
+        read_until(fd, b"read-only")
+    print("Stack navigation and local PR snapshot passed")

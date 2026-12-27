@@ -1,0 +1,50 @@
+namespace revy
+
+// Resolve both endpoints once so changing remote refs cannot mix revisions
+// between discovery and the per-file reads of a PR snapshot.
+priv fn history_git(move args: Vec<str>, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("git")
+    cmd.args = move args
+    finish_git(start_git(cmd)?, mut io, false)?
+}
+
+priv fn prepare_history(mut c: Comparison, mut io: Console) needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    if c.pr > 0 {
+        let base = history_git(["rev-parse", "--verify", "--end-of-options", "${c.rev}^{commit}"], mut io)?
+        let target = "refs/revy/pr/${c.pr}"
+        let _ = history_git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", "+refs/pull/${c.pr}/head:$target"], mut io)?
+        let head = history_git(["rev-parse", "--verify", "$target^{commit}"], mut io)?
+        c.rev = "${base.trim()}...${head.trim()}"
+    }
+    if c.stacked {
+        let list = history_git(["rev-list", "--first-parent", "--max-count=257", c.rev.clone(), "--"], mut io)?
+        for line in list.lines() { if !line.is_empty() { c.commits.push(line.clone()) } }
+        if !c.commits.is_empty() {
+            c.index = c.commits.len() - 1
+            c.rev = c.commits[c.index].clone()
+        }
+        c.show = true
+    }
+}
+
+priv fn step_commit(mut s: Review, forward: bool, mut io: Console) needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let old = s.comparison.index
+    if forward && old == 0 { s.notice = "Last commit"; return }
+    if !forward && old + 1 == s.comparison.commits.len() { s.notice = "First commit"; return }
+    s.comparison.index = if forward { old-1 } else { old+1 }
+    s.comparison.rev = s.comparison.commits[s.comparison.index].clone()
+    let next = refreshed(s, 1, mut io) catch {
+        std.sys.IoError { .. } => { s.notice = "Cannot load commit"; s.comparison.index = old; s.comparison.rev = s.comparison.commits[old].clone(); return },
+        std.sys.Nonzero { .. } => { s.notice = "Git failed to load commit"; s.comparison.index = old; s.comparison.rev = s.comparison.commits[old].clone(); return }
+    }
+    s = move next
+}
+
+test "stack and PR commands are read-only and reject ambiguous arguments" {
+    let .Some(c) = parse(["--stacked", "main..HEAD"], Layout {}) else { assert false; return }
+    assert c.stacked && !c.worktree
+    let .Some(p) = parse(["pr", "42", "main"], Layout {}) else { assert false; return }
+    assert p.pr == 42 && p.rev == "main" && !p.worktree
+    assert parse(["pr", "-2"], Layout {}).is_none()
+    assert parse(["--stacked", "--watch", "a..b"], Layout {}).is_none()
+}

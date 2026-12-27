@@ -5,8 +5,15 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
     let files = list_files(s.comparison, mut io, mut totals)?
     count_new(files, mut totals)
     let next = Review { files: move files, totals: move totals, comparison: s.comparison.clone(), dir: s.dir.clone(), focus: s.focus, help: s.help, sidebar_active: s.sidebar_active, panel: s.panel }
-    if next.files.is_empty() { return next }
     next.branch = terminal.sanitize_visible(s.comparison.rev)
+    if s.comparison.stacked {
+        let n = s.comparison.commits.len()
+        next.branch = "${n - s.comparison.index}/$n ${s.comparison.rev[0..8]}"
+    } else if s.comparison.pr > 0 { next.branch = "PR #${s.comparison.pr}" }
+    if next.files.is_empty() {
+        if s.comparison.stacked { next.notice = "${next.branch}  No changes  Ctrl+h/l commits  q quit" }
+        return next
+    }
     restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }
     if !s.files.is_empty() {
         next.file = std.num.min(s.file, next.files.len() - 1)

@@ -1,9 +1,13 @@
 namespace revy
 
-priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
+priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
 
 priv struct Comparison {
     rev: str = "HEAD"
+    stacked: bool = false
+    commits: Vec<str> = []
+    index: u64 = 0
+    pr: u64 = 0
     show: bool = false
     layout: Layout = Layout {}
     live: bool = false
@@ -13,7 +17,16 @@ priv struct Comparison {
 priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
     let c = Comparison { layout }
     let given = false
+    let number = false
     for arg in args {
+        if number {
+            c.pr = std.num.parse_u64(arg) ?? 0
+            if c.pr == 0 { return .None }
+            number = false
+            continue
+        }
+        if arg == "pr" && !given && !c.show && c.pr == 0 { number = true; continue }
+        if arg == "--stacked" { c.stacked = true; continue }
         if arg == "--scroll-pane" { continue }
         if arg == "--no-borders" { c.layout.borders = false; continue }
         if arg == "--borders" { c.layout.borders = true; continue }
@@ -26,8 +39,10 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
         given = true
     }
     let range = c.rev.contains("..")
-    if c.show && range { return .None }
-    c.worktree = !c.show && !range
+    if number || (c.show && (range || c.stacked || c.pr > 0)) { return .None }
+    if c.stacked && (!range || c.rev.contains("...")) { return .None }
+    if c.pr > 0 && (range || c.stacked) { return .None }
+    c.worktree = !c.show && !range && c.pr == 0
     if !c.worktree && c.live { return .None }
     .Some(move c)
 }

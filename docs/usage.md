@@ -8,8 +8,14 @@ Run `revy` from the directory you want to review.
 | `revy @~1` | Parent of HEAD against the working tree |
 | `revy main..@` | Two revision endpoints |
 | `revy main...@` | Merge base with main against HEAD |
+| `revy --stacked A..B` | First-parent commits, oldest first, up to 256 |
+| `revy pr NUMBER [BASE]` | Fetch a GitHub-style pull head from origin and compare from its merge base with BASE (default local HEAD) |
 | `revy show [REV]` | One commit, default HEAD, first parent for merges |
 | `revy --watch [REV]` | Follow working-tree changes, including when initially clean |
+
+In a stack, Ctrl+l and Ctrl+h advance and go back one commit. Ctrl+j and Ctrl+k still navigate files. Reopen to resolve the range again.
+
+PR mode fetches only on launch, updating the local `refs/revy/pr/NUMBER` cache. Use an up-to-date base such as `origin/main`. The two commit IDs remain fixed through refresh. Neither the worktree nor the index changes. No comments are sent to the remote.
 
 Git resolves revisions. Working-tree comparisons include non-ignored untracked files. Historical comparisons exclude them and disable editor handoff. Watch mode observes the launch directory recursively and skips Git metadata. Use `r` for changes outside the watched tree or changes to Git references alone. Moving references are resolved by Git on each request.
 

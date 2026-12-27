@@ -90,6 +90,14 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
             return action
         }
     }
+    if s.comparison.pr > 0 || s.comparison.stacked {
+        prepare_history(mut s.comparison, mut io) catch {
+            std.sys.IoError { .. } => { if io.cancelled { return .Quit }; std.sys.Stdio.eprintln("Cannot read Git history"); return .Error },
+            std.sys.Nonzero { .. } => { std.sys.Stdio.eprintln("Cannot resolve review. Check the revision, origin and PR number."); return .Error }
+        }
+        if s.comparison.stacked && s.comparison.commits.is_empty() { return .Clean }
+        if s.comparison.commits.len() > 256 { std.sys.Stdio.eprintln("Choose a range of at most 256 commits"); return .Error }
+    }
     if s.files.is_empty() {
         let next = refreshed(s, 1, mut io) catch {
             std.sys.IoError { kind, path } => {
@@ -103,7 +111,7 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
         refresh(mut s, mut io)
         if !notice.is_empty() { s.notice = notice.clone() }
     }
-    if s.files.is_empty() { return .Clean }
+    if s.files.is_empty() && !s.comparison.stacked { return .Clean }
     if !io.host.is_tty() { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     loop {
         let action = turn(mut s, mut io, 0)
@@ -212,6 +220,12 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         }
         if motion == 'q' { return .Quit }
         if motion == 'r' { refresh(mut s, mut io); io.last = Frame {}; continue }
+        if s.comparison.stacked && (motion == NEXT_FILE || motion == PREV_FILE) &&
+            code != 'j' && code != 'k' && code != terminal.KEY_ENTER {
+            step_commit(mut s, motion == NEXT_FILE, mut io)
+            io.last = Frame {}
+            continue
+        }
         if s.files.is_empty() { continue }
         if io.screen.cols < 100 { s.sidebar_active = false }
         if motion != 'g' { s.pending_g = false }
