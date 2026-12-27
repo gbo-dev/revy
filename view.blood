@@ -409,7 +409,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/k files", "Ctrl+h/l stack", "f    find file",
         "/    search", "n/N  next/previous",
-        "Review", "Space mark & next", "o    outstanding", "v    toggle viewed",
+        "Review", "Space mark & next", "o    unviewed file", "O    unviewed hunk", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh", "R    check marks", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",

@@ -48,6 +48,7 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | ? | Toggle grouped key hints. Scroll with j/k or the arrow keys. |
 | Space | Mark viewed and advance to outstanding work |
 | o | Visit the next outstanding file without marking the current one |
+| O | Jump to the next unreviewed hunk in the displayed file, wrapping once |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
@@ -110,6 +111,8 @@ Notes are plain text stored locally in the review state directory under `notes/`
 Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes. Selected lines use the displayed text, including expanded tabs and sanitized control characters, up to 1 MiB. Missing sides and omitted context are skipped. Wrapping does not insert extra line breaks.
 
 ## Viewed files
+
+Use `O` to skip reviewed hunks without changing any marks. It follows the original hunk boundaries even in expanded context. If only the current hunk remains or all hunks are viewed, the footer says so and the pane stays put. Use `o` to move between files.
 
 The footer counts only verified whole files. Space and `o` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks batches until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
 

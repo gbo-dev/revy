@@ -166,3 +166,44 @@ test "hunk marks on a held snapshot cannot acknowledge its replacement" {
         assert shown_mark(s) == .Partial && s.progress == "10"
     }
 }
+
+// Use the displayed patch's original hunk starts, independent of visual rows.
+@budget(max_heap_allocs: 0)
+priv fn next_unreviewed_hunk(mut s: Review) {
+    if s.hunks == 0 { s.notice = "No hunks in this file"; return }
+    let mark = shown_mark(s)
+    if mark == .Viewed { s.notice = "All hunks viewed"; return }
+    let current = s.rows[s.cursor].hunk
+    for step in 1..s.rows.len() {
+        let i = (s.cursor + step) % s.rows.len()
+        if !s.rows[i].hunk_start { continue }
+        let h = s.rows[i].hunk
+        if h == current { continue }
+        if mark == .Partial && h <= s.progress.len() && s.progress.byte(h-1) == '1' { continue }
+        s.cursor = i
+        s.top = i
+        return
+    }
+    s.notice = "Only this hunk remains"
+}
+
+test "unreviewed hunk motion skips viewed starts and wraps on the held patch" {
+    provide { std.sys.MemFs } {
+        let file = File { path: "a", label: "a", fresh: false }
+        let patch = "@@ -1,2 +1,2 @@\n-x\n+y\n same\n@@ -12 +12 @@\n-z\n+w\n@@ -24 +24 @@\n-a\n+b\n"
+        let s = Review { files: [move file], dir: "/state" }
+        display_patch(mut s, patch, project(patch))
+        navigate(mut s, 'J')
+        toggle_hunk(mut s)?
+        s.update = .Changed
+        s.held_mark = .Partial
+        s.files[0].mark = .Changed
+        assert s.cursor == 3
+        next_unreviewed_hunk(mut s)
+        assert s.cursor == 0 && s.top == 0
+        s.cursor = 1
+        next_unreviewed_hunk(mut s)
+        assert s.cursor == 3 && s.top == 3 && s.progress == "010"
+        assert shown_mark(s) == .Partial && s.files[0].mark == .Changed
+    }
+}

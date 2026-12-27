@@ -137,8 +137,14 @@ with tempfile.TemporaryDirectory() as directory:
     with viewer(root) as fd:
         frame = read_until(fd, b"q quit")
         assert b"@@" not in frame and b"[2] Old" in frame and "│".encode() not in frame
-        os.write(fd, b"v")
-        read_until(fd, b"Viewe")
+        os.write(fd, b"mO")
+        read_until(fd, b"Only this hunk remains")
+        os.write(fd, b"KO")
+        read_until(fd, b"2/2 hunks")
+        os.write(fd, b"mO")
+        read_until(fd, b"All hunks viewed")
+        os.write(fd, b"K")
+        read_until(fd, b"1/2 hunks")
         os.write(fd, b"\r")
         read_until(fd, b"Local")
         os.write(fd, b"aJ")
