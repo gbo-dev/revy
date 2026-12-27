@@ -446,28 +446,23 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let position = std.num.min(s.hunks, std.num.max(1, s.rows[s.cursor].hunk))
     let mode = if s.context.full { "Full" } else if !s.context.source.is_empty() { "Local" } else { "Hunks" }
     let viewed: u64 = 0
-    let outside: u64 = 0
     let changed: u64 = 0
     for file in s.files {
-        if file.outside { outside += 1 }
         if file.mark == .Viewed { viewed += 1 }
         if file.mark == .Changed { changed += 1 }
     }
     let count = "$viewed/${s.files.len()}"
     let live = if s.comparison.live { "  watching" } else { "" }
     let pending = if changed > 0 { "  $changed changed" } else { "" }
-    let flag = if s.files[s.file].outside { "  ⚑ $outside outside" }
-               else if outside > 0 { "  $outside outside" } else { "" }
-    let status = " $state  $count viewed$flag$live$pending  ? help  q quit"
+    let status = " $state  $count viewed$live$pending  ? help  q quit"
     // Budget the actual path and comparison before spending space on mode hints.
     let path = ui.tokens.str_width_with(s.files[s.file].label, screen.grid.width_method)
     let badge = if s.branch.is_empty() { 0 } else { ui.tokens.str_width_with(s.branch, screen.grid.width_method)+3 }
     let required = path + badge + "+${s.added} -${s.removed}".len() + 3
     let progress = " ($position/${s.hunks} hunks)"
-    if outside > 0 && w < 66 { status = " $count$flag" }
-    else if w < 38 { status = " $state  $count" }
+    if w < 38 { status = " $state  $count" }
     else if w < 66 { status = " $state  $count viewed  ?" }
-    else if status.len()+12 > w { status = " $state  $count viewed$flag$live  ? help  q quit" }
+    else if status.len()+12 > w { status = " $state  $count viewed$live  ? help  q quit" }
     else if s.hunks > 0 && required+progress.len()+status.len() <= w {
         if required+progress.len()+mode.len()+3+status.len() <= w {
             status = "$progress  $mode $status"

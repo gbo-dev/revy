@@ -82,12 +82,6 @@ priv fn list_files(c: Comparison, mut io: Console, mut totals: Totals) -> Vec<Fi
     } else {
         tracked_files(mut files, finish_git(move first, mut io, false)?, mut totals)
     }
-    if !c.expected.is_empty() {
-        for f in mut files {
-            f.outside = !expected_path(c.expected, f.path) ||
-                (!f.previous.is_empty() && !expected_path(c.expected, f.previous))
-        }
-    }
     files
 }
 

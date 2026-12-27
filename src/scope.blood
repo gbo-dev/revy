@@ -12,7 +12,6 @@ priv struct Group {
 priv struct Scope {
     groups: Vec<Group> = []
     count: u64 = 0
-    outside: u64 = 0
     renamed: u64 = 0
     group: u64 = 0
     item: u64 = 0
@@ -64,19 +63,18 @@ priv fn category(path: str) -> str {
 
 priv fn build_scope(files: Vec<File>) -> Scope {
     let groups: Vec<Group> = []
-    for name in ["Outside scope", "Source", "Tests", "Dependencies", "Configuration", "Migrations", "Infrastructure", "Docs", "Other"] {
+    for name in ["Source", "Tests", "Dependencies", "Configuration", "Migrations", "Infrastructure", "Docs", "Other"] {
         groups.push(Group { name: name.clone() })
     }
     let scope = Scope {}
     for i in 0..files.len() {
         let f = files[i]
         if f.status == "-" { continue } // A held watch snapshot left the comparison.
-        let kind = if f.outside { "Outside scope" } else { category(f.path) }
+        let kind = category(f.path)
         for group in mut groups {
             if group.name != kind { continue }
             group.files.push(i)
             scope.count += 1
-            if f.outside { scope.outside += 1 }
             if f.status == "R" { scope.renamed += 1 }
             if f.status == "A" { group.created += 1 }
             if f.status == "D" { group.deleted += 1 }
@@ -186,8 +184,7 @@ priv fn draw_scope(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
     let split: u64 = if w >= 108 { 62 } else { 0 }
     let partial = if s.totals.partial { "  ~ incomplete line counts" } else { "" }
     let moves = if scope.renamed > 0 { "  ${scope.renamed} renamed" } else { "" }
-    let outside = if s.comparison.expected.is_empty() { "" } else { "  ${scope.outside} outside" }
-    let title = "Scope  ${file_count(scope.count)}  ${scope_lines(s.totals)}$outside$moves$partial"
+    let title = "Scope  ${file_count(scope.count)}  ${scope_lines(s.totals)}$moves$partial"
     put(mut g, 1, 0, w-1, title, pen(6, terminal.ATTR_BOLD))
     if scope.count == 0 { put(mut g, 1, 1, w-1, "No current changes", plain(8)) }
     else if h == 3 {

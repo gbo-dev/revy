@@ -1,9 +1,8 @@
 namespace revy
 
-priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nAdd --expect PATTERN to any comparison to flag outside paths. Repeat for more patterns.\nUse * within a name or ** for recursive paths. Quote patterns to prevent shell expansion.\nUse r to refresh, ? for keys and q to quit.\n"
+priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
 
 priv struct Comparison {
-    expected: Vec<Vec<str>> = []
     rev: str = "HEAD"
     requested: str = ""
     baseline: str = ""
@@ -21,26 +20,13 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
     let c = Comparison { layout }
     let given = false
     let number = false
-    let expecting = false
     for arg in args {
-        if expecting {
-            if arg.starts_with("-") { return .None }
-            let parts = arg.split("/")
-            for part in parts {
-                if part.is_empty() || part == "." || part == ".." ||
-                    (part.contains("**") && part != "**") { return .None }
-            }
-            c.expected.push(move parts)
-            expecting = false
-            continue
-        }
         if number {
             c.pr = std.num.parse_u64(arg) ?? 0
             if c.pr == 0 { return .None }
             number = false
             continue
         }
-        if arg == "--expect" { expecting = true; continue }
         if arg == "pr" && !given && !c.show && c.pr == 0 { number = true; continue }
         if arg == "--stacked" { c.stacked = true; continue }
         if arg == "--scroll-pane" { continue }
@@ -55,7 +41,7 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
         given = true
     }
     let range = c.rev.contains("..")
-    if expecting || number || (c.show && (range || c.stacked || c.pr > 0)) { return .None }
+    if number || (c.show && (range || c.stacked || c.pr > 0)) { return .None }
     if c.stacked && (!range || c.rev.contains("...")) { return .None }
     if c.pr > 0 && (range || c.stacked) { return .None }
     c.worktree = !c.show && !range && c.pr == 0

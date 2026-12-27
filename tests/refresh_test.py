@@ -421,24 +421,7 @@ with tempfile.TemporaryDirectory() as directory:
             read_until(fd, b"Esc close")
             os.write(fd, b"\x1b")
             read_until(fd, b"ADDED_TEST")
-    for width in [60, 120]:
-        with viewer(root, "--expect", "*.go", "--expect", "big.bin", width=width) as fd:
-            frame = read_until(fd, b"1 outside")
-            assert b"0/5" in frame and b"APP_SOURCE" in frame, frame
-            if width == 120:
-                assert "⚑".encode() in frame, frame
-            os.write(fd, b"s")
-            report = read_until(fd, b"Esc close")
-            assert b"Outside scope" in report and b"Tests" in report and b"5 files" in report, report
-            os.write(fd, b"\r\r")
-            frame = read_until(fd, b"1 outside")
-            assert b"package.json" in frame and "⚑".encode() in frame, frame
-            (root / "extra.txt").write_text("extra\n")
-            os.write(fd, b"rs")
-            report = read_until(fd, b"Esc close")
-            assert b"6 files" in report and b"2 outside" in report, report
-            (root / "extra.txt").unlink()
-    print("Scope groups, expected paths, partial totals and file jumps passed")
+    print("Scope groups, partial totals and file jumps passed")
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "repo"
@@ -484,14 +467,6 @@ with tempfile.TemporaryDirectory() as directory:
             assert b"Renamed without content changes" in frame and b"Viewed" in frame, frame
             os.write(fd, b"\x0a")
             read_until(fd, b"edited in transit")
-    for paths, count in [(("a.go", "b.go", "other.go"), 1), (("*.go",), 0)]:
-        with viewer(root, "show", *(arg for path in paths for arg in ("--expect", path))) as fd:
-            frame = read_until(fd, b"q quit")
-            assert b"Viewed" in frame, frame
-            os.write(fd, b"s")
-            report = read_until(fd, b"Esc close")
-            assert f"{count} outside".encode() in report and b"2 renamed" in report, report
-            assert (b"Outside scope" in report) == bool(count), report
     print("Exact and edited renames, scope, context, verification and history passed")
     lines[14] = "// next edit\n"
     (root / "b.go").write_text("".join(lines))
