@@ -35,6 +35,7 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | Tab or z | Toggle the file sidebar on wide terminals |
 | ? | Toggle key hints |
 | Space | Mark viewed and advance, or toggle viewed in the sidebar |
+| m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
 | e | Open the working-tree file in an external editor |

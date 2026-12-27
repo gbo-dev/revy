@@ -296,6 +296,11 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
+        if motion == 'm' && !s.sidebar_active {
+            toggle_hunk(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save hunk progress" } }
+            io.last = Frame {}
+            continue
+        }
         if motion == 'v' || motion == ' ' {
             s.pending_g = false
             io.last = Frame {}

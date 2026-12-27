@@ -310,6 +310,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let state = match s.files[s.file].mark {
         .Viewed => "Viewed",
         .Changed => "Changed",
+        .Partial => if hunk > 0 && hunk <= s.progress.len() && s.progress.byte(hunk-1) == '1' { "Hunk viewed" } else { "Partial" },
         _ => "Unread"
     }
     let position = std.num.min(s.hunks, std.num.max(1, s.rows[s.cursor].hunk))
@@ -331,6 +332,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             "  [ ] =      Old / new / both panes",
             "  /  n/N     Search and step through matches",
             "  Space      Mark viewed and advance in diff",
+            "  m          Toggle hunk viewed and advance",
             "  v          Toggle viewed          e edit",
             "  r          Refresh                q quit",
             "  ?          Close help"

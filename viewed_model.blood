@@ -37,7 +37,7 @@ priv fn transition(s: Progress, action: Change) -> Progress needs { std.sys.Fs }
             restore_marks(mut r)?
         }
         _ => {
-            let mark = read_mark(r.dir, r.files[0], r.patch_id)?
+            let mark = read_mark(r.dir, r.files[0], r.patch_id, mut r.progress)?
             r.files[0].mark = mark
         }
     }

@@ -28,6 +28,7 @@ priv struct Review {
     branch: str = ""
     comparison: Comparison = Comparison {}
     dir: str = ""
+    progress: str = ""
     patch_id: str = ""
     identity: str = ""
     context: Context = Context {}
@@ -134,7 +135,8 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
     s.context = Context {}
     s.identity = identity(patch)
     s.patch_id = fingerprint(patch)
-    let mark = read_mark(s.dir, f, s.patch_id) catch {
+    s.progress = ""
+    let mark = read_mark(s.dir, f, s.patch_id, mut s.progress) catch {
         std.sys.IoError { .. } => { s.notice = "Cannot read viewed state"; Mark.Unread },
         std.Malformed { .. } => { s.notice = "Invalid viewed state"; Mark.Unread }
     }
@@ -152,6 +154,7 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
         if row.right.starts_with("+") { s.added += 1 }
         last = std.num.max(last, std.num.max(row.old_line, row.new_line))
     }
+    if mark == .Partial && s.progress.len() != s.hunks { s.progress = ""; s.files[s.file].mark = .Changed }
     s.gutter = std.num.max(3, "$last".len())
     s.wrap = Wrap {}
     s.horizontal = 0

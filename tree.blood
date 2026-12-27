@@ -169,6 +169,7 @@ priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: 
             status = f.status.clone()
             if !selected { color = plain(if status == "A" { 2 } else if status == "D" { 1 } else { 3 }) }
             match f.mark {
+                .Partial => put(mut g, x, y, 1, "◐", plain(6)),
                 .Viewed => put(mut g, x, y, 1, "✓", plain(2)),
                 .Pending => put(mut g, x, y, 1, "·", plain(8)),
                 .Changed => put(mut g, x, y, 1, "!", plain(3)),
