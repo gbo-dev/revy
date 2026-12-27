@@ -89,7 +89,7 @@ exec "$REAL_GIT" "$@"
     with viewer() as fd:
         os.write(fd, b"R")
         read_until(fd, b"21/25 viewed  3 changed  0 partial  1 unread")
-        os.write(fd, b"o")
+        os.write(fd, b"O")
         read_until(fd, b"REVISED_3")
     files[11].rename(root / "renamed")
     with viewer() as fd:

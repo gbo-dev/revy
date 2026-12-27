@@ -137,11 +137,11 @@ with tempfile.TemporaryDirectory() as directory:
     with viewer(root) as fd:
         frame = read_until(fd, b"q quit")
         assert b"@@" not in frame and b"[2] Old" in frame and "│".encode() not in frame
-        os.write(fd, b"mO")
+        os.write(fd, b"mo")
         read_until(fd, b"Only this hunk remains")
-        os.write(fd, b"KO")
+        os.write(fd, b"Ko")
         read_until(fd, b"2/2 hunks")
-        os.write(fd, b"mO")
+        os.write(fd, b"mo")
         read_until(fd, b"All hunks viewed")
         os.write(fd, b"K")
         read_until(fd, b"1/2 hunks")
@@ -182,7 +182,7 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"UNTRACKED")
         os.write(fd, b"\r ")
         read_until(fd, b"first replacement")  # Known changed file takes priority.
-        os.write(fd, b"o")
+        os.write(fd, b"O")
         read_until(fd, b"PATH_ONLY")
 
     with viewer(root) as fd:
@@ -289,9 +289,9 @@ with tempfile.TemporaryDirectory() as directory:
     (root / "charlie").write_text("REVISED\n")
     with viewer(root) as fd:
         assert b"1/3 viewed" in read_until(fd, b"q quit")
-        os.write(fd, b"o")
+        os.write(fd, b"O")
         read_until(fd, b"REVISED")
-        os.write(fd, b"o")
+        os.write(fd, b"O")
         read_until(fd, b"Only this file remains")
     print("Outstanding queue and pending verification passed")
 
@@ -329,7 +329,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert b"SECOND_VERSION" in frame and b"Changed" in frame
         file.write_text(base)
         read_until(fd, b"No longer in diff")
-        os.write(fd, b"o")
+        os.write(fd, b"O")
         read_until(fd, b"NEW_PATH")
         os.write(fd, b"f")
         assert b"story.txt" not in read_until(fd, b"Enter open")

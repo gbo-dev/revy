@@ -47,8 +47,8 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | Tab or z | Toggle the file sidebar on wide terminals |
 | ? | Toggle grouped key hints. Scroll with j/k or the arrow keys. |
 | Space | Mark viewed and advance to outstanding work |
-| o | Visit the next outstanding file without marking the current one |
-| O | Jump to the next unreviewed hunk in the displayed file, wrapping once |
+| O | Visit the next outstanding file without marking the current one |
+| o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
@@ -112,11 +112,11 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
-Use `O` to skip reviewed hunks without changing any marks. It follows the original hunk boundaries even in expanded context. If only the current hunk remains or all hunks are viewed, the footer says so and the pane stays put. Use `o` to move between files.
+Use `o` to skip reviewed hunks without changing any marks. It follows the original hunk boundaries even in expanded context. If only the current hunk remains or all hunks are viewed, the footer says so and the pane stays put. Use `O` to move between files.
 
-The footer counts only verified whole files. Space and `o` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks batches until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
+The footer counts only verified whole files. Space and `O` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks batches until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
 
-After another editing pass, press `R` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `o` to visit outstanding work. New paths start unread. A path that left the comparison no longer contributes to the count.
+After another editing pass, press `R` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `O` to visit outstanding work. New paths start unread. A path that left the comparison no longer contributes to the count.
 
 Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `R` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup and `r` still load only the active patch.
 

@@ -353,7 +353,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if motion == 'O' {
+        if motion == 'o' {
             next_unreviewed_hunk(mut s)
             continue
         }
@@ -362,7 +362,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if motion == 'v' || motion == ' ' || motion == 'o' {
+        if motion == 'v' || motion == ' ' || motion == 'O' {
             s.pending_g = false
             io.last = Frame {}
             if motion == 'v' || (motion == ' ' && shown_mark(s) != .Viewed) {
