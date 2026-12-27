@@ -1,0 +1,101 @@
+namespace revy
+
+// Enumerate both orders, each deletion, a rename and two content revisions.
+// Keep the oracle independent of the index used by the viewer.
+@derive(Copy, Eq, Hash)
+priv enum Inventory { Empty, A, B, AB, BA, BC }
+
+@derive(Copy, Eq, Hash)
+priv struct Selection {
+    inventory: Inventory = .Empty
+    index: u64 = 0
+    edited: bool = false
+    broken: bool = false
+}
+
+@derive(Copy, Eq, Hash)
+priv enum RefreshAction { Next, Previous, Edit, Fail, Replace { inventory: Inventory } }
+
+@derive(Copy)
+priv struct RefreshModel {}
+
+priv fn fixture_review(inventory: Inventory, edited: bool) -> Review {
+    let names = match inventory {
+        .Empty => "", .A => "a", .B => "b", .AB => "ab", .BA => "ba", .BC => "bc"
+    }
+    let r = Review { files: [] }
+    for i in 0..names.len() {
+        let path = names[i..i+1]
+        r.files.push(File { path: path.clone(), label: path.clone(), fresh: false,
+                            previous: if path == "c" { "a" } else { "" } })
+    }
+    if !r.files.is_empty() { r.rows.push(Row { left: if edited { "edit" } else { "base" } }) }
+    r
+}
+
+impl verify.Model<Selection, RefreshAction> for RefreshModel {
+    fn init(_m: Self, mut out: Vec<Selection>) { out.push(Selection {}) }
+    fn actions(_m: Self, s: Selection, mut out: Vec<RefreshAction>) {
+        if s.inventory != .Empty {
+            out.push(.Next)
+            out.push(.Previous)
+            out.push(.Edit)
+        }
+        out.push(.Fail)
+        for inventory in [Inventory.Empty, Inventory.A, Inventory.B, Inventory.AB, Inventory.BA, Inventory.BC] {
+            out.push(.Replace { inventory })
+        }
+    }
+    fn step(_m: Self, s: Selection, action: RefreshAction) -> Option<Selection> {
+        let r = fixture_review(s.inventory, s.edited)
+        r.file = s.index
+        let inventory = s.inventory
+        let edited = s.edited
+        let expected = s.index
+        if action == .Next || action == .Previous {
+            navigate(mut r, if action == .Next { NEXT_FILE } else { PREV_FILE })
+            if action == .Next && expected+1 < r.files.len() { expected += 1 }
+            if action == .Previous && expected > 0 { expected -= 1 }
+        } else if action == .Fail {
+            publish_refresh(mut r, .None)
+        } else {
+            if action is .Replace { inventory: target } { inventory = target }
+            if action == .Edit { edited = !edited }
+            let next = fixture_review(inventory, edited)
+            select_refresh(r, mut next)
+            expected = 0
+            if !r.files.is_empty() && next.files.len() == 2 {
+                let old = r.files[r.file].path
+                let target = if old == "a" && inventory == .BC { "c" } else { old.clone() }
+                expected = if next.files[0].path == target { 0 }
+                           else if next.files[1].path == target { 1 } else { s.index }
+            }
+            publish_refresh(mut r, .Some(move next))
+        }
+        let oracle = fixture_review(inventory, edited)
+        let broken = r.file != expected || r.files.len() != oracle.files.len() || r.rows.len() != oracle.rows.len()
+        if !broken {
+            for i in 0..r.files.len() {
+                if r.files[i].path != oracle.files[i].path { broken = true }
+            }
+            if !r.rows.is_empty() && (r.cursor >= r.rows.len() || r.rows[r.cursor].left != oracle.rows[0].left) { broken = true }
+        }
+        .Some(Selection { inventory, edited, index: r.file, broken })
+    }
+    fn check(_m: Self, s: Selection, mut broken: Vec<verify.FailureId>) {
+        if s.broken { broken.push(verify.FailureId.invariant("refresh", .Custom("wrong selection or snapshot"))) }
+    }
+}
+
+impl verify.Named<RefreshAction> for RefreshModel {
+    fn action_name(_m: Self, action: RefreshAction) -> str {
+        match action {
+            .Next => "next", .Previous => "previous", .Edit => "edit", .Fail => "fail", .Replace { .. } => "replace"
+        }
+    }
+}
+
+test "refresh preserves selection and the last usable snapshot across failures" {
+    let spec = verify.spec<RefreshModel, Selection, RefreshAction>(RefreshModel {})
+    spec.try_explore(.{ name: "refresh" }).verdict.assert_proved()
+}

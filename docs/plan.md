@@ -77,8 +77,6 @@ Patch parsing and syntax highlighting run on the UI thread. Long lines clip unle
 
 ## Formal verification after the core features settle
 
-Start with refresh and selection. Model small sequences of moves, edits, file removal, reordering and refresh failures. A surviving path stays selected, an empty review has no active row, and a failed refresh preserves the last usable review.
-
 Extend the model only where a sequence can silently lose work or misrepresent review progress.
 
 | When ready | Property to check |

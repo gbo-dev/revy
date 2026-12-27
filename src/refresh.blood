@@ -1,5 +1,15 @@
 namespace revy
 
+priv fn select_refresh(s: Review, mut next: Review) {
+    if s.files.is_empty() || next.files.is_empty() { return }
+    let path = s.files[s.file].path
+    next.file = std.num.min(s.file, next.files.len() - 1)
+    for i in 0..next.files.len() {
+        if next.files[i].path == path { next.file = i; break }
+        if next.files[i].previous == path { next.file = i }
+    }
+}
+
 priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let totals = Totals {}
     let comparison = s.comparison.clone()
@@ -17,13 +27,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         return next
     }
     restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }
-    if !s.files.is_empty() {
-        next.file = std.num.min(s.file, next.files.len() - 1)
-        for i in 0..next.files.len() {
-            if next.files[i].path == s.files[s.file].path { next.file = i; break }
-            if next.files[i].previous == s.files[s.file].path { next.file = i }
-        }
-    }
+    select_refresh(s, mut next)
     // Read the branch alongside the patch, once per refresh.
     if s.comparison.worktree && (s.comparison.rev == "HEAD" || s.comparison.rev == "@") {
         let cmd = std.sys.command(io.git)
@@ -67,10 +71,15 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
 
 priv fn refresh(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let line = if s.rows.is_empty() { 1 } else { edit_line(s.rows, s.cursor) }
-    let next = refreshed(s, line, mut io) catch {
-        std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; return },
-        std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; return }
+    let candidate = try { Option<Review>.Some(refreshed(s, line, mut io)?) } catch {
+        std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; .None },
+        std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; .None }
     }
+    publish_refresh(mut s, move candidate)
+}
+
+priv fn publish_refresh(mut s: Review, move candidate: Option<Review>) {
+    let .Some(next) = move candidate else { return }
     next.search.query = s.search.query.clone()
     s = move next
 }
