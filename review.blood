@@ -6,6 +6,7 @@ priv struct Row {
     right: str = ""
     marker: bool = false
     hunk_start: bool = false
+    moved: bool = false
     extra: bool = false
     origin: u64 = 0
     hunk: u64 = 0
@@ -64,7 +65,15 @@ priv fn project(patch: str) -> Vec<Row> {
     let new: u64 = 0
     let pair: u64 = 0
     let deleting = false
+    let block = std.u64.MAX
+    let budget: u64 = 16384
     for raw in patch.lines() {
+        if body && (raw.starts_with("-") || raw.starts_with("+")) {
+            if block == std.u64.MAX { block = rows.len() }
+        } else if block != std.u64.MAX {
+            align_block(mut rows, block, mut budget)
+            block = std.u64.MAX
+        }
         let line = terminal.sanitize_visible(raw.replace("\t", "    "))
         if raw.starts_with("@@ -") {
             let fields = raw.split(" ")
@@ -106,6 +115,8 @@ priv fn project(patch: str) -> Vec<Row> {
             deleting = false
         }
     }
+    if block != std.u64.MAX { align_block(mut rows, block, mut budget) }
+    mark_moves(mut rows)
     if rows.is_empty() { rows.push(Row { left: "No patch available", marker: true }) }
     rows
 }

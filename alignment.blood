@@ -1,0 +1,121 @@
+namespace revy
+
+// Whitespace is ignored for pairing only. Keep both original strings for display.
+priv fn similarity(old: str, new: str) -> u64 {
+    let a = old[1..].trim()
+    let b = new[1..].trim()
+    if a.is_empty() || b.is_empty() { return 1 }
+    if a == b { return 100 }
+    let n = std.num.min(a.len(), b.len())
+    let head: u64 = 0
+    while head < n && a.byte(head) == b.byte(head) { head += 1 }
+    let tail: u64 = 0
+    while tail < n - head && a.byte(a.len()-1-tail) == b.byte(b.len()-1-tail) { tail += 1 }
+    let score = 80 * (head + tail) / std.num.max(a.len(), b.len())
+    if score >= 24 { score } else { 1 }
+}
+
+// Weighted sequence alignment. Prefer the original order when scores tie.
+priv fn align_block(mut rows: Vec<Row>, start: u64, mut budget: u64) {
+    let n = rows.len() - start
+    if n < 2 || n > 24 || n*n > budget { return }
+    let a: u64 = 0
+    let b: u64 = 0
+    for i in start..rows.len() {
+        if rows[i].left.len() > 512 || rows[i].right.len() > 512 { return }
+        if rows[i].old_line != 0 { a += 1 }
+        if rows[i].new_line != 0 { b += 1 }
+    }
+    if a == 0 || b == 0 { return }
+    budget -= a*b
+    let scores: [u64; 625] = [0; 625]
+    let step: [u8; 625] = [0; 625]
+    for x in 0..a {
+        let i = a - 1 - x
+        for y in 0..b {
+            let j = b - 1 - y
+            let k = i*25+j
+            let both = scores[k+26] + similarity(rows[start+i].left, rows[start+j].right)
+            scores[k] = std.num.max(both, std.num.max(scores[k+25], scores[k+1]))
+            step[k] = if scores[k] == both { 3 } else if scores[k] == scores[k+25] { 1 } else { 2 }
+        }
+    }
+    let i: u64 = 0
+    let j: u64 = 0
+    let aligned: Vec<Row> = []
+    while i < a || j < b {
+        let choice: u8 = if i == a { 2 } else if j == b { 1 } else { step[i*25+j] }
+        let row = Row { hunk_start: aligned.is_empty() && rows[start].hunk_start }
+        if choice != 2 {
+            row.left = rows[start+i].left.clone()
+            row.old_line = rows[start+i].old_line
+            i += 1
+        }
+        if choice != 1 {
+            row.right = rows[start+j].right.clone()
+            row.new_line = rows[start+j].new_line
+            j += 1
+        }
+        aligned.push(move row)
+    }
+    rows.truncate(start)
+    for row in aligned { rows.push(row.clone()) }
+}
+
+// Require a unique deleted and added run of at least two lines. Ambiguous
+// repetitions stay ordinary changes. Match within the current file only.
+priv fn mark_moves(mut rows: Vec<Row>) {
+    let old: Map<str,u64> = Map.new()
+    let new: Map<str,u64> = Map.new()
+    let i: u64 = 0
+    let bytes: u64 = 0
+    while i < rows.len() {
+        let deletion = rows[i].left.starts_with("-") && rows[i].right.is_empty()
+        if !deletion && !(rows[i].left.is_empty() && rows[i].right.starts_with("+")) { i += 1; continue }
+        let start = i
+        let key = ""
+        while i < rows.len() {
+            if i > start && rows[i].hunk_start { break }
+            let r = rows[i]
+            if deletion && (!r.left.starts_with("-") || !r.right.is_empty()) { break }
+            if !deletion && (!r.right.starts_with("+") || !r.left.is_empty()) { break }
+            let line = if deletion { r.left[1..].trim() } else { r.right[1..].trim() }
+            bytes += line.len() + 1
+            if bytes > 262144 { return }
+            key.push(line)
+            key.push("\n")
+            i += 1
+        }
+        if i - start < 2 || key.trim().is_empty() { continue }
+        if deletion {
+            let id = if old.contains(key) { std.u64.MAX } else { start }
+            old.insert(move key, id)
+        } else {
+            let id = if new.contains(key) { std.u64.MAX } else { start }
+            new.insert(move key, id)
+        }
+    }
+    for key in old.keys_view() {
+        let src = old.get(key) ?? std.u64.MAX
+        let dst = new.get(key) ?? std.u64.MAX
+        if src == std.u64.MAX || dst == std.u64.MAX { continue }
+        let offset: u64 = 0
+        for _ in key.lines() {
+            rows[src+offset].moved = true
+            rows[dst+offset].moved = true
+            offset += 1
+        }
+    }
+}
+
+test "pairing preserves source coordinates across a leading insertion and reindent" {
+    let rows = project("@@ -1,2 +1,3 @@\n-  let a = 1\n-  return a\n+log()\n+    let a = 2\n+    return a\n")
+    assert rows[0].old_line == 0 && rows[0].hunk_start
+    assert rows[1].old_line == 1 && rows[1].new_line == 2
+    assert rows[2].old_line == 2 && rows[2].new_line == 3
+}
+
+test "unique multiline moves survive indentation changes" {
+    let rows = project("@@ -1,3 +1,3 @@\n-one\n-two\n same\n+  one\n+  two\n")
+    assert rows[0].moved && rows[1].moved && !rows[2].moved && rows[3].moved && rows[4].moved
+}

@@ -216,10 +216,14 @@ priv fn put_path(mut g: terminal.Grid, x: u64, y: u64, width: u64, path: str, st
         put(mut g, x, y, 2, "…/", style)
         return terminal.put_str_fit(mut g, x + 2, y, width - 2, name, style, .Middle)
     }
-    let room = width - size - 1
-    let at = terminal.put_str_fit(mut g, x, y, room, path[0..start - 1], style, .Right)
-    put(mut g, at, y, 1, "/", style)
-    terminal.put_str_clipped(mut g, at + 1, y, size, name, style)
+    // Drop whole leading components first, retaining the nearest parent.
+    for i in 0..start {
+        if path.byte(i) == '/' && ui.tokens.str_width_with(path[i+1..], g.width_method) + 2 <= width {
+            put(mut g, x, y, 2, "…/", style)
+            return terminal.put_str_clipped(mut g, x + 2, y, width - 2, path[i+1..], style)
+        }
+    }
+    terminal.put_str_fit(mut g, x, y, width, path, style, .Left)
 }
 
 test "compact folders fold as a unit and abbreviated paths keep the basename" {
@@ -231,7 +235,7 @@ test "compact folders fold as a unit and abbreviated paths keep the basename" {
     assert tree.visible.len() == 1
     follow_file(mut tree, 1)
     assert tree.selected == 2
-    let g = terminal.new_grid(12, 1)
-    assert put_path(mut g, 0, 0, 12, files[0].label, plain(0)) == 12
-    assert terminal.cell_text(g, 4, 0) == "…" && terminal.cell_text(g, 6, 0) == "o"
+    let g = terminal.new_grid(15, 1)
+    assert put_path(mut g, 0, 0, 15, files[0].label, plain(0)) == 15
+    assert terminal.cell_text(g, 0, 0) == "…" && terminal.cell_text(g, 2, 0) == "m"
 }

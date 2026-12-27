@@ -249,6 +249,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
                 pane(mut screen.grid, mid + edge, y, w - mid - 2 * edge, gutter, row.new_line,
                      new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal)
             }
+            if row.moved && gutter > 0 {
+                if row.old_line > 0 && s.panel != ']' { put(mut screen.grid, sidebar + edge + gutter, y, 1, "↗", accent) }
+                if row.new_line > 0 && s.panel != '[' { put(mut screen.grid, mid + edge + gutter, y, 1, "↙", accent) }
+            }
         }
     }
     if reuse_footer { return }
