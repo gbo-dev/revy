@@ -85,7 +85,7 @@ priv fn changes(a: str, b: str) -> Changes {
     pair
 }
 
-priv fn emphasize(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str, from: u64, words: Words, color: u8) {
+priv fn emphasize(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str, from: u64, words: Words, color: u8, light: bool) {
     let at = from
     let col: u64 = 0
     for i in 0..words.count {
@@ -96,7 +96,9 @@ priv fn emphasize(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str, f
         col += ui.tokens.str_width_range_with(text, at, start, g.width_method, 4)
         if col >= width { break }
         let style = terminal.cell_style(g, x + col, y)
-        style.bg = if color == 1 { .Rgb { r: 100, g: 50, b: 50 } } else { .Rgb { r: 40, g: 85, b: 55 } }
+        style.bg = if light {
+            if color == 1 { .Rgb { r: 255, g: 184, b: 174 } } else { .Rgb { r: 171, g: 242, b: 188 } }
+        } else if color == 1 { .Rgb { r: 100, g: 50, b: 50 } } else { .Rgb { r: 40, g: 85, b: 55 } }
         let _ = terminal.put_str_range(mut g, x + col, y, width - col, text, start, end, style)
         at = start
     }

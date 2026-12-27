@@ -7,12 +7,14 @@ file_width = auto
 old_percent = 50
 compact_folders = true
 wrap = false
+theme = dark
 borders = false
 ```
 
 - `file_width` accepts `auto` or a fixed number of columns starting at 16. Auto uses 22% of the terminal up to 36 columns. Fixed widths are capped at half the terminal. The tree hides below 100 columns.
 - `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest.
 - `compact_folders` displays chains of single-child directories as one expandable row.
+- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override the diff palette. The surrounding UI inherits the terminal background.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
 Use one setting per line. Comments start with `#`. Invalid settings, unreadable files and files over 16 KiB produce a warning and fall back to defaults.

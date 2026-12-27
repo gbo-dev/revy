@@ -5,6 +5,7 @@ priv struct Layout {
     file_width: u64 = 0
     old_percent: u64 = 50
     borders: bool = false
+    light: bool = false
     wrap: bool = false
     compact_folders: bool = true
 }
@@ -33,6 +34,9 @@ priv fn settings(text: str) -> Option<Layout> {
             let n = std.num.parse_u64(value) ?? 0
             if n < 20 || n > 80 { return .None }
             layout.old_percent = n
+        } else if key == "theme" {
+            if value != "dark" && value != "light" { return .None }
+            layout.light = value == "light"
         } else if key == "borders" || key == "compact_folders" || key == "wrap" {
             if value != "true" && value != "false" { return .None }
             if key == "borders" { layout.borders = value == "true" }

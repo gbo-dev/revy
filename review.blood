@@ -35,6 +35,8 @@ priv struct Review {
     rows: Vec<Row> = []
     tokens: Vec<Token> = []
     file: u64 = 0
+    anchor: u64 = std.u64.MAX
+    old_side: bool = false
     cursor: u64 = 0
     top: u64 = 0
     search: Search = Search {}

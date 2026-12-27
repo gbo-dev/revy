@@ -59,7 +59,7 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
         return .Error
     }
     let size = host.size()
-    let screen = terminal.Screen.from_caps(terminal.caps_from_env(), ui.tokens.Theme.Dark, size.ws_col, size.ws_row)
+    let screen = terminal.Screen.from_caps(terminal.caps_from_env(), if s.comparison.layout.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, size.ws_col, size.ws_row)
     let io = Console { host: move host, screen: move screen }
     defer close_console(move io)
     let notice = s.notice.clone()
@@ -215,6 +215,10 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         if s.files.is_empty() { continue }
         if io.screen.cols < 100 { s.sidebar_active = false }
         if motion != 'g' { s.pending_g = false }
+        if s.anchor != std.u64.MAX || motion == 'V' || motion == 'y' {
+            io.last = Frame {}
+            if copy_key(mut s, motion, mut io) { continue }
+        }
         if motion == '?' { s.help = true; io.last = Frame {}; continue }
         if motion == '1' || motion == '2' || motion == terminal.KEY_TAB || motion == 'z' {
             if motion == '1' { s.focus = false }
@@ -244,6 +248,11 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         }
         if motion == '[' || motion == ']' || motion == '=' {
             s.panel = if s.panel == motion { '=' } else { motion }
+            io.last = Frame {}
+            continue
+        }
+        if motion == 'T' {
+            s.comparison.layout.light = !s.comparison.layout.light
             io.last = Frame {}
             continue
         }

@@ -16,6 +16,9 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | Keys | Action |
 | --- | --- |
 | j / k or ↓ / ↑ | Move down / up in the focused pane |
+| V | Start line selection. Extend with j/k, choose the old/new side with h/l and cancel with Esc |
+| y | Copy selected lines or the active file path via terminal OSC 52 |
+| T | Switch light and dark diff colors |
 | W | Toggle soft wrapping |
 | h / l or ← / → | Scroll both sides horizontally |
 | Ctrl+d / Ctrl+u | Move half a page down / up |
@@ -72,6 +75,10 @@ Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch,
 Type `/` and a literal, case-sensitive query. Matches on screen light up as you type. Press Enter to find the first match starting at the top of the pane. Search includes both sides and context lines, skips patch headers and wraps around the review. Multiple hits on a row share one stop. Press `n` or `N` to continue. Revy checks other patches on demand, so a miss can require one Git invocation per remaining file. Esc can interrupt the scan even while Git is reading a patch.
 
 Press `f` or Ctrl+p and type part of a path. Letters must appear in order. For example, `rvw` matches `src/review.go`. The picker ignores ASCII case and favors filename matches, consecutive letters and word starts. Move with Ctrl+n / Ctrl+p or the arrow keys. Enter opens the selection and Esc returns to the diff.
+
+## Copying
+
+Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes. Selected lines use the displayed text, including expanded tabs and sanitized control characters, up to 1 MiB. Missing sides and omitted context are skipped. Wrapping does not insert extra line breaks.
 
 ## Viewed files
 

@@ -34,29 +34,32 @@ priv fn shared_edges(a: str, b: str) -> Edges {
 }
 
 priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
-             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0, fragment_start: u64 = 1) {
+             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0, fragment_start: u64 = 1, light: bool = false) {
     if text.is_empty() {
         let area = ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), 1)
         let placeholder = plain(0)
-        placeholder.fg = .Rgb { r: 55, g: 60, b: 70 }
+        placeholder.fg = if light { .Rgb { r: 200, g: 205, b: 212 } } else { .Rgb { r: 55, g: 60, b: 70 } }
         terminal.fill_rect(mut g, area, std.text.Char('╱'), placeholder)
         return
     }
-    // Lumen dark theme. The gutter has its own contrast independent of syntax.
+    // Lumen themes. The gutter has its own contrast independent of syntax.
     let inset = if gutter > 0 { gutter + 1 } else { 0 }
     let ink = plain(0)
-    ink.fg = .Rgb { r: 230, g: 230, b: 230 }
+    ink.fg = if light { .Rgb { r: 36, g: 41, b: 47 } } else { .Rgb { r: 230, g: 230, b: 230 } }
+    if light { ink.bg = .Rgb { r: 255, g: 255, b: 255 } }
     let number = plain(8)
     if color != 0 {
         if color == 1 {
-            ink.bg = .Rgb { r: 50, g: 35, b: 35 }
-            number.fg = .Rgb { r: 200, g: 140, b: 140 }
-            number.bg = .Rgb { r: 80, g: 40, b: 40 }
+            ink.bg = if light { .Rgb { r: 255, g: 245, b: 243 } } else { .Rgb { r: 50, g: 35, b: 35 } }
+            number.fg = if light { .Rgb { r: 140, g: 60, b: 60 } } else { .Rgb { r: 200, g: 140, b: 140 } }
+            number.bg = if light { .Rgb { r: 255, g: 210, b: 205 } } else { .Rgb { r: 80, g: 40, b: 40 } }
         } else {
-            ink.bg = .Rgb { r: 35, g: 50, b: 40 }
-            number.fg = .Rgb { r: 140, g: 200, b: 160 }
-            number.bg = .Rgb { r: 40, g: 80, b: 50 }
+            ink.bg = if light { .Rgb { r: 230, g: 255, b: 237 } } else { .Rgb { r: 35, g: 50, b: 40 } }
+            number.fg = if light { .Rgb { r: 36, g: 100, b: 60 } } else { .Rgb { r: 140, g: 200, b: 160 } }
+            number.bg = if light { .Rgb { r: 180, g: 240, b: 200 } } else { .Rgb { r: 40, g: 80, b: 50 } }
         }
+    }
+    if color != 0 || light {
         terminal.clear_rect(mut g, ui.tokens.Area.new((x + inset).to_u16(), y.to_u16(), (width - inset).to_u16(), 1), ink)
     }
     if gutter > 0 && line > 0 {
@@ -74,7 +77,7 @@ priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
     if from >= text.len() { return }
     put(mut g, x + inset, y, width - inset, text[from..], ink)
     paint(mut g, x + inset, y, width - inset, text, tokens, colors, ink.bg, from)
-    if words.count > 0 { emphasize(mut g, x + inset, y, width - inset, text, from, words, color) }
+    if words.count > 0 { emphasize(mut g, x + inset, y, width - inset, text, from, words, color, light) }
     if query.is_empty() { return }
     let at = std.num.max(1, from)
     let col = inset + at - from
@@ -275,13 +278,16 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             let pair = changes(row.left, row.right)
             if s.panel != ']' {
                 pane(mut screen.grid, sidebar + edge, y, lw, gutter, if part.continuation { 0 } else { row.old_line },
-                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal, part.old)
+                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal, part.old, s.comparison.layout.light)
             }
             if s.panel != '[' {
                 pane(mut screen.grid, mid + edge, y, rw, gutter, if part.continuation { 0 } else { row.new_line },
-                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal, part.new)
+                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal, part.new, s.comparison.layout.light)
             }
-            if !part.continuation && row.moved && gutter > 0 {
+            if s.anchor != std.u64.MAX && part.row >= std.num.min(s.cursor, s.anchor) && part.row <= std.num.max(s.cursor, s.anchor) {
+                let x = if s.old_side { sidebar } else { mid }
+                put(mut screen.grid, x + edge + gutter, y, 1, "▌", mark)
+            } else if !part.continuation && row.moved && gutter > 0 {
                 if row.old_line > 0 && s.panel != ']' { put(mut screen.grid, sidebar + edge + gutter, y, 1, "↗", accent) }
                 if row.new_line > 0 && s.panel != '[' { put(mut screen.grid, mid + edge + gutter, y, 1, "↙", accent) }
             }
@@ -290,6 +296,11 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     if reuse_footer { return }
     if same_layout {
         terminal.clear_rect(mut screen.grid, ui.tokens.Area.new(0, screen.rows - 1, screen.cols, 1), plain(0))
+    }
+    if s.anchor != std.u64.MAX && s.notice.is_empty() {
+        let side = if s.old_side { "Old" } else { "New" }
+        put(mut screen.grid, 0, h-1, w, " $side  j/k extend  h/l side  y copy  Esc cancel", accent)
+        return
     }
     if s.search.prompt == .Find {
         put(mut screen.grid, 0, h - 1, w, "/${s.search.input}▏", accent)
@@ -332,6 +343,8 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             "  [ ] =      Old / new / both panes",
             "  /  n/N     Search and step through matches",
             "  Space      Mark viewed and advance in diff",
+            "  T          Switch light / dark",
+            "  V          Select lines           y copy / path",
             "  m          Toggle hunk viewed and advance",
             "  v          Toggle viewed          e edit",
             "  r          Refresh                q quit",
