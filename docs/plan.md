@@ -58,11 +58,6 @@ Later, try optional expected paths such as `revy --expect 'src/auth/**' --expect
 
 Consider bounded idle verification only if the explicit check leaves too much waiting in real reviews. Preserve lazy startup and foreground responsiveness. Avoid periodic Git polling.
 
-### Keep the displayed version stable
-
-- Offer a final check for moved references, worktree edits, missing or failed reads and unverified marks. Report what was checked and when. A working tree can change again during or after the check.
-- Distinguish binary and mode-only changes from unavailable, oversized or truncated content. Keep limitations visible in the completion summary.
-
 ### Compare with the last viewed version
 
 First test whether a changed indicator and direct navigation are sufficient. If reviewers still reread large patches, prototype switching between the full comparison and changes since the last view. Label the active baseline clearly.

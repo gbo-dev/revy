@@ -61,6 +61,7 @@ for arg do
         echo batch >> "$LOG"
         case "$(cat "$GATE")" in
             stall) sleep 15 ;;
+            huge) head -c 8500000 /dev/zero; exit 0 ;;
             large) echo ok > "$GATE"; head -c 8500000 /dev/zero; exit 0 ;;
             fail) exit 2 ;;
             race) "$REAL_GIT" "$@" || exit 2; echo edit >> file-08; exit 0 ;;
@@ -83,10 +84,19 @@ exec "$REAL_GIT" "$@"
         os.write(fd, b"R")
         read_until(fd, b"24/24 viewed")
         assert log.read_text().splitlines() == ["batch"]
+    with viewer() as fd:
+        os.write(fd, b"F")
+        report = read_until(fd, b"Esc close")
+        assert b"24 viewed" in report and b"1 binary" in report and b"Binary  Viewed" in report, report
     for i in [3, 10, 19]:
         files[i].write_text(f"REVISED_{i}\n")
     (root / "addition").write_text("new file\n")
     with viewer() as fd:
+        os.write(fd, b"F")
+        report = read_until(fd, b"Esc close")
+        assert b"21 viewed  3 changed  0 partial  1 unread" in report, report
+        os.write(fd, b"F")
+        read_until(fd, b"q quit")
         os.write(fd, b"R")
         read_until(fd, b"21/25 viewed  3 changed  0 partial  1 unread")
         os.write(fd, b"O")
@@ -135,3 +145,35 @@ exec "$REAL_GIT" "$@"
         read_until(fd, b"34/35 viewed  0 changed  1 partial")
         assert log.read_text().count("batch") == 4  # 32 too large, then 16 + 16 + 2.
     print("Oversized batch retry passed")
+
+
+    git("add", "-A")
+    git("commit", "-qm", "final check")
+    many[0].write_text("only change\n")
+    with viewer() as fd:
+        os.write(fd, b"v")
+        read_until(fd, b"Viewe")
+        os.write(fd, b"F")
+        assert b"No outstanding items" in read_until(fd, b"Esc close")
+        for action, expected in [("fail", b"Unavailable"), ("huge", b"1 oversized")]:
+            gate.write_text(action)
+            os.write(fd, b"F")
+            read_until(fd, b"q quit")
+            os.write(fd, b"F")
+            report = read_until(fd, b"Esc close")
+            assert expected in report and b"1 unverified" in report, report
+        gate.write_text("stall")
+        os.write(fd, b"F")
+        read_until(fd, b"q quit")
+        log.write_text("")
+        os.write(fd, b"F")
+        read_until(fd, b"Reading Git")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"Git cancelled")
+        gate.write_text("")
+        many[0].write_text("post review edit\n")
+        (root / "unexpected").write_text("extra\n")
+        os.write(fd, b"F")
+        report = read_until(fd, b"Esc close")
+        assert b"Displayed patch differs" in report and b"New path" in report, report
+    print("Final check, failed reads, oversized patches, cancellation and edits passed")

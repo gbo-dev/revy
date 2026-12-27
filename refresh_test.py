@@ -355,6 +355,10 @@ with tempfile.TemporaryDirectory() as directory:
             frame = read_until(fd, b"q quit")
             assert pinned in frame and b"pinned-a" in frame
             git("branch", "-f", "moving", "HEAD")
+            os.write(fd, b"F")
+            assert b"Reference moved" in read_until(fd, b"Esc close")
+            os.write(fd, b"F")
+            read_until(fd, b"q quit")
             os.write(fd, b"\x0a")
             read_until(fd, b"PINNED-b")
             os.write(fd, b"r")

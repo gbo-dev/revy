@@ -166,6 +166,18 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let w = screen.cols.to_u64()
     let h = screen.rows.to_u64()
     if h < 3 || w < 20 { terminal.clear(mut screen.grid); last = Frame {}; return }
+    if s.search.prompt == .Report {
+        terminal.clear(mut screen.grid)
+        let count = s.search.report.len()
+        s.search.selected = std.num.min(s.search.selected, std.num.max(count, h-2) - (h-2))
+        put(mut screen.grid, 1, 0, w-1, "Final review check", pen(6, terminal.ATTR_BOLD))
+        for i in s.search.selected..std.num.min(count, s.search.selected+h-2) {
+            let _ = terminal.put_str_fit(mut screen.grid, 1, i-s.search.selected+1, w-2, s.search.report[i], plain(0), .Middle)
+        }
+        put(mut screen.grid, 1, h-1, w-1, "Esc close  j/k scroll  q quit", plain(6))
+        last = Frame {}
+        return
+    }
     if s.files.is_empty() {
         terminal.clear(mut screen.grid)
         let message = if !s.notice.is_empty() { s.notice.clone() } else if s.comparison.live { "No changes · watching" } else { "No changes · r refresh" }
@@ -411,7 +423,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "/    search", "n/N  next/previous",
         "Review", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
-        "r    refresh", "R    check marks", "q    quit",
+        "r    refresh", "R    check marks", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",
         "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
         "[ ]  old/new", "=    split", "u    unified", "W    wrap", "T    theme"

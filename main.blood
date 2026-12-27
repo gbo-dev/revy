@@ -223,6 +223,18 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         io.at += 1
         s.notice = ""
         s.search.distance = 0
+        if s.search.prompt == .Report {
+            if motion == 'q' { return .Quit }
+            if motion == 'j' || motion == terminal.KEY_DOWN { s.search.selected += 1 }
+            else if motion == 'k' || motion == terminal.KEY_UP {
+                if s.search.selected > 0 { s.search.selected -= 1 }
+            } else if motion == terminal.KEY_ESCAPE || motion == 'F' {
+                s.search.prompt = .Closed
+                s.search.report = []
+            }
+            io.last = Frame {}
+            continue
+        }
         if s.search.prompt != .Closed {
             prompt_key(mut s, code, mods, mut io)
             io.last = Frame {}
@@ -240,6 +252,11 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
         }
         if motion == 'q' { return .Quit }
+        if motion == 'F' {
+            final_check(mut s, mut io)
+            io.last = Frame {}
+            continue
+        }
         if motion == 'r' || motion == 'R' {
             refresh(mut s, mut io)
             if motion == 'R' && !io.cancelled && s.notice.is_empty() && !s.files.is_empty() {

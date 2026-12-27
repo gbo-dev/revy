@@ -5,6 +5,7 @@ priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --
 priv struct Comparison {
     rev: str = "HEAD"
     requested: str = ""
+    baseline: str = ""
     stacked: bool = false
     commits: Vec<str> = []
     index: u64 = 0

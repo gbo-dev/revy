@@ -53,6 +53,7 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
 | R | Refresh and verify all saved marks in the comparison |
+| F | Run a read-only final review check |
 | e | Open the working-tree file in an external editor |
 | q | Quit |
 
@@ -123,6 +124,16 @@ Revy checks up to 32 tracked paths per Git read. It retries smaller groups above
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 
 State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
+
+## Final review check
+
+Press `F` before finishing. The report shows the comparison, UTC completion time and counts of viewed, changed, partially viewed, unread and unverified files. Scroll with `j/k`. Press Esc to interrupt the check or close the report. The displayed patch, saved marks and notes stay unchanged. Use `R` to refresh and revalidate the review, then `O` to visit outstanding files.
+
+The check lists the current comparison and reads every patch, including files without marks. It flags new and removed paths, differences from the open patch, moved references and changes detected during the check. It distinguishes binary, mode-only and empty files from failed reads, incomplete hunks and patches larger than the 8 MiB check limit. Limited previews remain visible even if marked viewed.
+
+Working-tree checks resolve the base at check time and compare it with the last refresh. Historical checks use the pinned commits and check whether local names still resolve to them. Stack checks cover the selected commit and compare the local first-parent list. PR checks use the local base and cached pull ref without contacting the remote. Reopen a stack or PR to update its snapshot.
+
+Results describe local observations during the check. A file or reference can change again. Revy never approves changes automatically.
 
 ## Syntax highlighting
 

@@ -2,12 +2,12 @@ namespace revy
 
 // --raw -z --patch emits metadata/path pairs, an extra NUL, then ordinary
 // patches in the same order. Never parse a filename from a quoted diff header.
-priv fn batch_ids(files: Vec<File>, indices: Vec<u64>, data: str) -> Option<Vec<str>> {
-    let ids: Vec<str> = []
+priv fn batch_ids(files: Vec<File>, indices: Vec<u64>, data: str, inspect: bool = false) -> Option<Vec<Proof>> {
+    let ids: Vec<Proof> = []
     let order: Vec<u64> = []
     let pos: u64 = 0
     for i in 0..indices.len() {
-        ids.push("")
+        ids.push(Proof {})
         if !data[pos..].starts_with(":") { return .None }
         let meta = data[pos..].find("\x00") ?? data.len()
         if meta == data.len() { return .None }
@@ -24,21 +24,21 @@ priv fn batch_ids(files: Vec<File>, indices: Vec<u64>, data: str) -> Option<Vec<
     if !data[pos..].starts_with("\x00diff --git ") { return .None }
     pos += 1
     for index in order {
-        if pos >= data.len() || !ids[index].is_empty() { return .None }
+        if pos >= data.len() || !ids[index].id.is_empty() { return .None }
         let n = data[pos..].find("\ndiff --git ") ?? data.len()
         let end = if n == data.len() { data.len() } else { pos+n+1 }
-        ids[index] = fingerprint(data[pos..end])
+        ids[index] = proof(data[pos..end], inspect)
         pos = end
     }
     if pos != data.len() { return .None }
     .Some(move ids)
 }
 
-priv fn read_batch(s: Review, indices: Vec<u64>, mut io: Console) -> Option<Vec<str>> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn read_batch(s: Review, indices: Vec<u64>, mut io: Console, inspect: bool = false) -> Option<Vec<Proof>> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let first = s.files[indices[0]]
     if first.fresh {
         let patch = patch_for(first, s.comparison, mut io, false, true)?
-        return .Some([fingerprint(patch)])
+        return .Some([proof(patch, inspect)])
     }
     let cmd = std.sys.command(io.git)
     cmd.args = diff_args(s.comparison)
@@ -47,7 +47,7 @@ priv fn read_batch(s: Review, indices: Vec<u64>, mut io: Console) -> Option<Vec<
     cmd.args.push("--")
     for i in indices { cmd.args.push(s.files[i].path.clone()) }
     let data = finish_git(start_git(cmd)?, mut io, false, true)?
-    batch_ids(s.files, indices, data)
+    batch_ids(s.files, indices, data, inspect)
 }
 
 priv fn stamp(path: str) -> Option<std.sys.Stat> needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -72,7 +72,7 @@ priv fn verify_batch(mut s: Review, indices: Vec<u64>, mut io: Console) needs { 
     for j in 0..indices.len() {
         let file = s.files[indices[j]]
         let bits = ""
-        marks.push(read_mark(s.dir, file, ids[j], mut bits)?)
+        marks.push(read_mark(s.dir, file, ids[j].id, mut bits)?)
     }
     if s.comparison.worktree {
         for j in 0..indices.len() {
@@ -145,7 +145,7 @@ test "batch identities follow raw paths and reject incomplete or duplicate recor
     let x = "diff --git a/x b/x\n+diff --git example\n"
     let y = "diff --git a/y b/y\n-removed\n"
     let .Some(ids) = batch_ids(files, [0,1], "$header$y$x") else { assert false; return }
-    assert ids[0] == fingerprint(x) && ids[1] == fingerprint(y)
+    assert ids[0].id == fingerprint(x) && ids[1].id == fingerprint(y)
     assert batch_ids(files, [0,1], "$header$y").is_none()
     assert batch_ids(files, [0,1], "$header$y$x$x").is_none()
     assert batch_ids(files, [0,1], ":M\x00x\x00:M\x00x\x00\x00$y$x").is_none()

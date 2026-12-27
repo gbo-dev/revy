@@ -9,6 +9,7 @@ priv fn history_git(move args: Vec<str>, mut io: Console) -> str needs { std.sys
 }
 
 priv fn prepare_history(mut c: Comparison, mut io: Console) needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    c.baseline = c.rev.clone()
     if c.pr > 0 {
         let base = resolve_commit(c.rev, mut io)?
         let target = "refs/revy/pr/${c.pr}"
