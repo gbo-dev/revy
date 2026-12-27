@@ -1,0 +1,118 @@
+namespace revy
+
+// Byte boundaries refer to the original sanitized row, including its Git prefix.
+// Bound both the token count and byte count before comparing visible pairs.
+priv struct Words {
+    ends: [u16; 33] = [0; 33]
+    same: [bool; 32] = [false; 32]
+    count: u64 = 0
+}
+
+priv struct Changes { old: Words = Words {}, new: Words = Words {} }
+
+priv fn word_kind(c: u8) -> u8 {
+    if c == ' ' { 1 } else if ident(c) || digit(c) { 2 } else { 0 }
+}
+
+priv fn split_words(text: str, mut words: Words) -> bool {
+    words.ends[0] = 1
+    let pos: u64 = 1
+    while pos < text.len() {
+        if words.count == 32 { return false }
+        let kind = word_kind(text.byte(pos))
+        loop {
+            if text.byte(pos) < 128 && (pos + 1 == text.len() || text.byte(pos + 1) < 128) {
+                pos += 1
+            } else { pos = std.text.cluster_bounded(text, pos, text.len()).end }
+            if pos == text.len() || kind == 0 || word_kind(text.byte(pos)) != kind { break }
+        }
+        words.count += 1
+        words.ends[words.count] = pos.to_u16()
+    }
+    true
+}
+
+priv fn word(text: str, words: Words, i: u64) -> view str {
+    text[words.ends[i].to_u64()..words.ends[i + 1].to_u64()]
+}
+
+// Longest common subsequence of words and punctuation. Backtrack once for
+// both panes, with a fixed amount of stack storage and no per-word strings.
+priv fn compare_words(a: str, b: str, mut left: Words, mut right: Words) -> bool {
+    if !split_words(a, mut left) || !split_words(b, mut right) { return false }
+    if left.count == 1 && right.count == 1 { return false }
+    let table: [u8; 1089] = [0; 1089]
+    for i in 0..left.count {
+        let part = word(a, left, i)
+        for j in 0..right.count {
+            let at = (i + 1) * 33 + j + 1
+            table[at] = if part == word(b, right, j) { table[at - 34] + 1 }
+                        else { std.num.max(table[at - 1], table[at - 33]) }
+        }
+    }
+    let i = left.count
+    let j = right.count
+    let shared = false
+    while i > 0 && j > 0 {
+        let at = i * 33 + j
+        let part = word(a, left, i - 1)
+        if part == word(b, right, j - 1) {
+            i -= 1
+            j -= 1
+            left.same[i] = true
+            right.same[j] = true
+            if word_kind(part.byte(0)) == 2 { shared = true }
+        } else if table[at - 1] > table[at - 33] { j -= 1 }
+        else { i -= 1 }
+    }
+    shared
+}
+
+priv fn changes(a: str, b: str) -> Changes {
+    if a.len() < 2 || b.len() < 2 || a.len() > 512 || b.len() > 512 { return Changes {} }
+    let pair = Changes {}
+    if compare_words(a, b, mut pair.old, mut pair.new) { return pair }
+    let edges = shared_edges(a, b)
+    if edges.prefix == 0 { return Changes {} }
+    pair.old.count = 1
+    pair.new.count = 1
+    pair.old.same[0] = false
+    pair.new.same[0] = false
+    pair.old.ends[0] = edges.prefix.to_u16()
+    pair.new.ends[0] = edges.prefix.to_u16()
+    pair.old.ends[1] = (a.len() - edges.suffix).to_u16()
+    pair.new.ends[1] = (b.len() - edges.suffix).to_u16()
+    pair
+}
+
+priv fn emphasize(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str, from: u64, words: Words, color: u8) {
+    let at = from
+    let col: u64 = 0
+    for i in 0..words.count {
+        if words.same[i] { continue }
+        let start = std.num.max(from, words.ends[i].to_u64())
+        let end = words.ends[i + 1].to_u64()
+        if start >= end { continue }
+        col += ui.tokens.str_width_range_with(text, at, start, g.width_method, 4)
+        if col >= width { break }
+        let style = terminal.cell_style(g, x + col, y)
+        style.bg = if color == 1 { .Rgb { r: 100, g: 50, b: 50 } } else { .Rgb { r: 40, g: 85, b: 55 } }
+        let _ = terminal.put_str_range(mut g, x + col, y, width - col, text, start, end, style)
+        at = start
+    }
+}
+
+test "independent inline edits preserve the words in between and Unicode boundaries" {
+    let a = "-return café + before"
+    let b = "+return tea + after"
+    let pair = changes(a, b)
+    assert pair.old.count == 7 && pair.new.count == 7
+    assert word(a, pair.old, 2) == "café"
+    assert !pair.old.same[2] && pair.old.same[4] && !pair.old.same[6]
+    assert !pair.new.same[2] && pair.new.same[4] && !pair.new.same[6]
+    assert changes("-abc", "+xyz").old.count == 0
+    let g = terminal.new_grid(40, 1)
+    pane(mut g, 0, 0, 40, 0, 1, a, 1, pair.old, [], Colors {})
+    assert terminal.cell_style(g, 7, 0).bg == terminal.cell_style(g, 14, 0).bg
+    assert terminal.cell_style(g, 7, 0).bg != terminal.cell_style(g, 12, 0).bg
+}

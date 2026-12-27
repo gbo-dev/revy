@@ -9,7 +9,7 @@ priv fn start_git(cmd: std.sys.Command) -> std.sys.IoChild needs { std.sys.Proce
 
 // Drain both pipes before closing. A helper can outlive Git and keep a pipe open.
 // A continuously writing child must yield to the keyboard as well as a silent one.
-priv fn collect(mut child: std.sys.IoChild, mut io: Console) -> std.sys.Output needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError } {
+priv fn collect(mut child: std.sys.IoChild, mut io: Console, expanded: bool) -> std.sys.Output needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError } {
     let out = std.bytes.Bytes.new()
     let err = std.bytes.Bytes.new()
     let stdout_done = false
@@ -31,6 +31,7 @@ priv fn collect(mut child: std.sys.IoChild, mut io: Console) -> std.sys.Output n
         } else if child.wait_within(GIT_SLICE)? is .Some(status) {
             return std.sys.Output { status, stdout: out.into_str_lossy(), stderr: err.into_str_lossy() }
         }
+        if expanded && out.len() > 8388608 { fail std.sys.io_of(std.os.EFBIG, "context") }
         let now = io.host.now()
         if now >= check && io.host.is_tty() {
             check = now + GIT_SLICE
@@ -42,8 +43,8 @@ priv fn collect(mut child: std.sys.IoChild, mut io: Console) -> std.sys.Output n
 
 priv const GIT_SLICE: u64 = 16_000_000
 
-priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let result = collect(mut child, mut io) catch {
+priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool, expanded: bool = false) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let result = collect(mut child, mut io, expanded) catch {
         std.sys.IoError { kind, path } => { child.abort(); fail std.sys.io(kind, path) }
     }
     let _ = child.close_exit()?
@@ -57,7 +58,7 @@ priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool) ->
 priv fn list_files(c: Comparison, mut io: Console) -> Vec<File> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let tracked = std.sys.command("git")
     tracked.args = diff_args(c)
-    tracked.args.push("--name-only")
+    tracked.args.push("--name-status")
     tracked.args.push("-z")
     tracked.args.push(c.rev.clone())
     tracked.args.push("--")
@@ -82,14 +83,20 @@ priv fn list_files(c: Comparison, mut io: Console) -> Vec<File> needs { std.sys.
 }
 
 priv fn add_files(mut files: Vec<File>, names: str, fresh: bool) {
+    let status = ""
     for p in names.split("\x00") {
-        if !p.is_empty() { files.push(File { path: p.clone(), label: terminal.sanitize_visible(p), fresh }) }
+        if p.is_empty() { continue }
+        if !fresh && status.is_empty() { status = p.clone(); continue }
+        files.push(File { path: p.clone(), label: terminal.sanitize_visible(p), fresh,
+                          status: if fresh { "A" } else { status.clone() } })
+        status = ""
     }
 }
 
-priv fn patch_for(f: File, comparison: Comparison, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bool = false) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let args = diff_args(comparison)
     args.push("--full-index")
+    if expanded { args.push("--unified=2147483647") }
     if f.fresh {
         args.push("--no-index")
         args.push("--")
@@ -101,5 +108,5 @@ priv fn patch_for(f: File, comparison: Comparison, mut io: Console) -> str needs
     args.push(f.path.clone())
     let cmd = std.sys.command("git")
     cmd.args = move args
-    finish_git(start_git(cmd)?, mut io, f.fresh)?
+    finish_git(start_git(cmd)?, mut io, f.fresh, expanded)?
 }

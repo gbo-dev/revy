@@ -1,0 +1,237 @@
+namespace revy
+
+// Node zero is the invisible root. File indices remain stable for search and marks.
+priv struct Node {
+    name: str
+    path: str = ""
+    file: u64 = std.u64.MAX
+    parent: u64 = 0
+    depth: u64 = 0
+    first: u64 = 0
+    last: u64 = 0
+    sibling: u64 = 0
+    position: u64 = 0
+    closed: bool = false
+    joined: bool = false
+}
+
+priv struct Tree {
+    nodes: Vec<Node> = []
+    leaves: Vec<u64> = []
+    visible: Vec<u64> = []
+    selected: u64 = 0
+    top: u64 = 0
+}
+
+priv fn append_node(mut t: Tree, move node: Node) -> u64 {
+    let parent = node.parent
+    let prev = t.nodes[parent].last
+    let index = t.nodes.len()
+    if prev == 0 { t.nodes[parent].first = index }
+    else { t.nodes[prev].sibling = index }
+    t.nodes[parent].last = index
+    t.nodes.push(move node)
+    index
+}
+
+// Rebuild only after a fold. A deep path never consumes the call stack.
+priv fn flatten(mut t: Tree, target: u64) {
+    t.visible.clear()
+    let i = t.nodes[0].first
+    while i != 0 {
+        t.nodes[i].position = t.visible.len()
+        if !t.nodes[i].joined { t.visible.push(i) }
+        if !t.nodes[i].closed && t.nodes[i].first != 0 {
+            i = t.nodes[i].first
+        } else {
+            while i != 0 && t.nodes[i].sibling == 0 { i = t.nodes[i].parent }
+            i = t.nodes[i].sibling
+        }
+    }
+    let current = target
+    let p = t.nodes[target].parent
+    while p != 0 {
+        if t.nodes[p].closed { current = p }
+        p = t.nodes[p].parent
+    }
+    t.selected = t.nodes[current].position
+}
+
+priv fn build_tree(files: Vec<File>, previous: Tree, file: u64 = 0, compact: bool = false) -> Tree {
+    let t = Tree { nodes: [Node { name: "" }] }
+    let dirs: Map<str, u64> = Map.new()
+    let folded: Set<str> = Set.new()
+    for n in previous.nodes { if n.closed { let _ = folded.insert(n.path.clone()) } }
+    for i in 0..files.len() {
+        let path = files[i].path
+        let parent: u64 = 0
+        let start: u64 = 0
+        let depth: u64 = 0
+        for j in 0..path.len() {
+            if path.byte(j) != '/' { continue }
+            let key = path[0..j]
+            let id = dirs.get(key) ?? 0
+            if id != 0 { parent = id }
+            else {
+                let node = Node { name: terminal.sanitize_visible(path[start..j]), path: key.clone(),
+                                  parent, depth, closed: folded.contains(key) }
+                parent = append_node(mut t, move node)
+                dirs.insert(key.clone(), parent)
+            }
+            start = j + 1
+            depth += 1
+        }
+        let leaf = append_node(mut t, Node { name: terminal.sanitize_visible(path[start..]), file: i, depth, parent })
+        t.leaves.push(leaf)
+    }
+    // A chain occupies one row. Keep its final node as the fold target.
+    if compact {
+        for i in 1..t.nodes.len() {
+            let parent = t.nodes[i].parent
+            let child = t.nodes[i].first
+            if parent != 0 {
+                t.nodes[i].depth = t.nodes[parent].depth + (if t.nodes[parent].joined { 0 } else { 1 })
+            }
+            if child != 0 && child == t.nodes[i].last && !t.nodes[child].path.is_empty() {
+                t.nodes[i].joined = true
+                if t.nodes[i].closed { t.nodes[child].closed = true; t.nodes[i].closed = false }
+            } else if t.nodes[parent].joined {
+                let root = parent
+                while t.nodes[t.nodes[root].parent].joined { root = t.nodes[root].parent }
+                let base = t.nodes[root].parent
+                let start = if base == 0 { 0 } else { t.nodes[base].path.len() + 1 }
+                let name = terminal.sanitize_visible(t.nodes[i].path[start..])
+                t.nodes[i].name = move name
+            }
+        }
+    }
+    let target = if file < t.leaves.len() { t.leaves[file] } else { 0 }
+    if previous.selected < previous.visible.len() {
+        let n = previous.nodes[previous.visible[previous.selected]]
+        if !n.path.is_empty() { target = dirs.get(n.path) ?? target }
+        t.top = previous.top
+    }
+    flatten(mut t, target)
+    t
+}
+
+priv fn follow_file(mut t: Tree, file: u64) {
+    if file >= t.leaves.len() { return }
+    let leaf = t.leaves[file]
+    let p = t.nodes[leaf].parent
+    let changed = false
+    while p != 0 {
+        if t.nodes[p].closed { changed = true; t.nodes[p].closed = false }
+        p = t.nodes[p].parent
+    }
+    if changed { flatten(mut t, leaf) }
+    t.selected = t.nodes[leaf].position
+}
+
+priv fn fold(mut t: Tree, all: bool) {
+    let id = t.visible[t.selected]
+    if all {
+        let close = for node in t.nodes {
+            if node.depth == 0 && !node.joined && !node.path.is_empty() && !node.closed { break true }
+        } else { false }
+        for node in mut t.nodes { if !node.joined && !node.path.is_empty() { node.closed = close } }
+    } else { t.nodes[id].closed = !t.nodes[id].closed }
+    flatten(mut t, id)
+}
+
+priv fn tree_motion(mut s: Review, down: bool, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let at = s.tree.selected
+    if down && at + 1 < s.tree.visible.len() { at += 1 }
+    else if !down && at > 0 { at -= 1 }
+    else { return }
+    let file = s.tree.nodes[s.tree.visible[at]].file
+    if file == std.u64.MAX || file == s.file { s.tree.selected = at; return }
+    open_file(mut s, file, mut io)
+}
+
+priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: u64,
+                  focused: bool, width: u64, height: u64, edge: u64) {
+    if t.selected < t.top { t.top = t.selected }
+    if t.selected >= t.top + height { t.top = t.selected + 1 - height }
+    if t.visible.len() <= height { t.top = 0 }
+    else { t.top = std.num.min(t.top, t.visible.len() - height) }
+    for i in t.top..std.num.min(t.top + height, t.visible.len()) {
+        let n = t.nodes[t.visible[i]]
+        let y = i - t.top + 1
+        let x = std.num.min(edge + 2 * n.depth, width / 3)
+        let selected = i == t.selected
+        let style = if selected { pen(if focused { 6 } else { 8 }, terminal.ATTR_REVERSE) }
+                    else if n.file == current { plain(3) } else { plain(0) }
+        let status = if n.closed { "▶" } else { "▼" }
+        let color = style
+        if n.file != std.u64.MAX {
+            let f = files[n.file]
+            status = f.status.clone()
+            if !selected { color = plain(if status == "A" { 2 } else if status == "D" { 1 } else { 3 }) }
+            match f.mark {
+                .Viewed => put(mut g, x, y, 1, "✓", plain(2)),
+                .Pending => put(mut g, x, y, 1, "·", plain(8)),
+                .Changed => put(mut g, x, y, 1, "!", plain(3)),
+                .Unread => {}
+            }
+        }
+        put(mut g, x + 2, y, 1, status, color)
+        put(mut g, x + 3, y, 1, " ", style)
+        let _ = put_path(mut g, x + 4, y, width - x - 5, n.name, style)
+    }
+}
+
+test "nested folds group nonadjacent files and distinguish prefix siblings" {
+    let files: Vec<File> = []
+    add_files(mut files, "M\x00src/lib/a.rs\x00D\x00srcx/b.rs\x00", false)
+    add_files(mut files, "src/lib/c.rs\x00root.txt\x00", true)
+    let tree = build_tree(files, Tree {})
+    assert tree.visible.len() == 7
+    assert tree.nodes[tree.visible[3]].file == 2
+    tree.selected = 1
+    fold(mut tree, false)
+    assert tree.visible.len() == 5 && tree.nodes[tree.visible[2]].name == "srcx"
+    let restored = build_tree(files, tree, 2)
+    assert restored.visible.len() == 5 && restored.selected == 1
+    follow_file(mut restored, 2)
+    assert restored.visible.len() == 7 && restored.selected == 3
+    fold(mut restored, true)
+    assert restored.visible.len() == 3 && restored.selected == 0
+    fold(mut restored, true)
+    assert restored.visible.len() == 7
+}
+
+// Prefer an intact basename. A long basename gets a middle ellipsis, retaining
+// the distinguishing prefix and extension at grapheme boundaries.
+priv fn put_path(mut g: terminal.Grid, x: u64, y: u64, width: u64, path: str, style: terminal.Style) -> u64 {
+    if path.len() <= width || ui.tokens.str_width_with(path, g.width_method) <= width {
+        return terminal.put_str_clipped(mut g, x, y, width, path, style)
+    }
+    let start = path.len()
+    while start > 0 && path.byte(start - 1) != '/' { start -= 1 }
+    if start == 0 || width < 6 { return terminal.put_str_fit(mut g, x, y, width, path, style, .Middle) }
+    let name = path[start..]
+    let size = ui.tokens.str_width_with(name, g.width_method)
+    if size + 2 >= width {
+        put(mut g, x, y, 2, "…/", style)
+        return terminal.put_str_fit(mut g, x + 2, y, width - 2, name, style, .Middle)
+    }
+    let room = width - size - 1
+    let at = terminal.put_str_fit(mut g, x, y, room, path[0..start - 1], style, .Right)
+    put(mut g, at, y, 1, "/", style)
+    terminal.put_str_clipped(mut g, at + 1, y, size, name, style)
+}
+
+test "compact folders fold as a unit and abbreviated paths keep the basename" {
+    let files: Vec<File> = []
+    add_files(mut files, "src/deep/module/one.go\x00src/deep/module/two.go\x00", true)
+    let tree = build_tree(files, Tree {}, 0, true)
+    assert tree.visible.len() == 3 && tree.nodes[tree.visible[0]].name == "src/deep/module"
+    fold(mut tree, true)
+    assert tree.visible.len() == 1
+    follow_file(mut tree, 1)
+    assert tree.selected == 2
+    let g = terminal.new_grid(12, 1)
+    assert put_path(mut g, 0, 0, 12, files[0].label, plain(0)) == 12
+    assert terminal.cell_text(g, 4, 0) == "…" && terminal.cell_text(g, 6, 0) == "o"
+}

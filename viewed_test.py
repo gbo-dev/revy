@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as directory:
     home = Path(directory)
     root = home / "repo"
     root.mkdir()
-    env = dict(os.environ, HOME=directory, XDG_STATE_HOME=str(home / "state"), TERM="xterm-256color")
+    env = dict(os.environ, XDG_CONFIG_HOME=str(root / ".git" / "test-config"), HOME=directory, XDG_STATE_HOME=str(home / "state"), TERM="xterm-256color")
     for args in [["init", "-q"], ["-c", "user.name=Test", "-c", "user.email=test@example.com",
             "commit", "--allow-empty", "-qm", "base"]]:
         subprocess.run(["git", *args], cwd=root, env=env, check=True)

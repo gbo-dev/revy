@@ -9,15 +9,8 @@ priv fn editor_name() -> str needs { std.sys.Env } {
     "vi"
 }
 
-// A hunk header opens the first working-tree line in that hunk.
 // For an unpaired deletion prefer the following line when distances tie.
 priv fn edit_line(rows: Vec<Row>, cursor: u64) -> u64 {
-    if rows[cursor].left.starts_with("@@") {
-        for i in (cursor + 1)..rows.len() {
-            if rows[i].left.starts_with("@@") { break }
-            if rows[i].new_line > 0 { return rows[i].new_line }
-        }
-    }
     for d in 0..rows.len() {
         if cursor + d < rows.len() && rows[cursor + d].new_line > 0 {
             return rows[cursor + d].new_line
@@ -70,9 +63,9 @@ priv fn edit_current(mut s: Review) needs { std.sys.Env, std.sys.Fs, std.sys.Pro
 
 test "edit targets working-tree lines across deletions and hunk gaps" {
     let rows = project("@@ -8,4 +8,2 @@\n a\n-b\n-c\n d\n@@ -42 +40 @@\n-x\n+y\n")
+    assert edit_line(rows, 0) == 8
     assert edit_line(rows, 1) == 8
-    assert edit_line(rows, 2) == 8
+    assert edit_line(rows, 2) == 9
     assert edit_line(rows, 3) == 9
-    assert edit_line(rows, 5) == 40
-    assert edit_line(rows, 6) == 40
+    assert edit_line(rows, 4) == 40
 }

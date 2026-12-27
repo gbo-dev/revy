@@ -2,16 +2,30 @@ namespace revy
 
 priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let files = list_files(s.comparison, mut io)?
-    let next = Review { files: move files, comparison: s.comparison.clone(), dir: s.dir.clone(), focus: s.focus, help: s.help }
+    let next = Review { files: move files, comparison: s.comparison.clone(), dir: s.dir.clone(), focus: s.focus, help: s.help, sidebar_active: s.sidebar_active, panel: s.panel }
     if next.files.is_empty() { return next }
+    next.branch = terminal.sanitize_visible(s.comparison.rev)
     restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }
-    if s.files.is_empty() { load(mut next, mut io)?; return next }
-    next.file = std.num.min(s.file, next.files.len() - 1)
-    for i in 0..next.files.len() {
-        if next.files[i].path == s.files[s.file].path { next.file = i; break }
+    if !s.files.is_empty() {
+        next.file = std.num.min(s.file, next.files.len() - 1)
+        for i in 0..next.files.len() {
+            if next.files[i].path == s.files[s.file].path { next.file = i; break }
+        }
     }
-    load(mut next, mut io)?
-    if next.files[next.file].path != s.files[s.file].path { return next }
+    // Read the branch alongside the patch, once per refresh.
+    if s.comparison.worktree && (s.comparison.rev == "HEAD" || s.comparison.rev == "@") {
+        let cmd = std.sys.command("git")
+        cmd.args = ["rev-parse", "--abbrev-ref", "HEAD"]
+        let branch = start_git(cmd)?
+        load(mut next, mut io) catch {
+            std.sys.IoError { kind, path } => { branch.abort(); fail std.sys.io(kind, path) },
+            std.sys.Nonzero { output } => { branch.abort(); fail std.sys.Nonzero { output: move output } }
+        }
+        let name = finish_git(move branch, mut io, false)?
+        next.branch = terminal.sanitize_visible(name.trim())
+    } else { load(mut next, mut io)? }
+    next.tree = build_tree(next.files, s.tree, next.file, s.comparison.layout.compact_folders)
+    if s.files.is_empty() || next.files[next.file].path != s.files[s.file].path { return next }
 
     let current = s.rows[s.cursor]
     if s.cursor < next.rows.len() && next.rows[s.cursor].old_line == current.old_line
@@ -27,7 +41,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
             if delta == 0 { break }
         }
     }
-    let offset = s.cursor - s.top
+    let offset = if s.cursor > s.top { s.cursor - s.top } else { 0 }
     next.top = if next.cursor > offset { next.cursor - offset } else { 0 }
     next
 }

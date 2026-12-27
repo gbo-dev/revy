@@ -34,29 +34,50 @@ priv fn shared_edges(a: str, b: str) -> Edges {
 }
 
 priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
-             line: u64, text: str, selected: bool, color: u8, edges: Edges, tokens: Vec<Token>, colors: Colors, query: str = "") {
+             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0) {
     if text.is_empty() {
         let area = ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), 1)
-        terminal.fill_rect(mut g, area, std.text.Char('╱'), pen(0, terminal.ATTR_DIM))
+        let placeholder = plain(0)
+        placeholder.fg = .Rgb { r: 55, g: 60, b: 70 }
+        terminal.fill_rect(mut g, area, std.text.Char('╱'), placeholder)
         return
     }
-    let ink = if selected { pen(color, terminal.ATTR_BOLD) } else { plain(color) }
-    if gutter > 0 && line > 0 {
-        let number = if selected { pen(6, terminal.ATTR_REVERSE) }
-                     else if color != 0 { plain(color) } else { pen(0, terminal.ATTR_DIM) }
-        let _ = terminal.put_u64(mut g, x, y, gutter, line, number)
-    }
+    // Lumen dark theme. The gutter has its own contrast independent of syntax.
     let inset = if gutter > 0 { gutter + 1 } else { 0 }
-    put(mut g, x + inset, y, width - inset, text, ink)
-    paint(mut g, x + inset, y, width - inset, text, tokens, colors, selected)
-    let stop = text.len() - edges.suffix
-    if edges.prefix > 0 && edges.prefix < stop && inset + edges.prefix < width {
-        let start = inset + edges.prefix
-        put(mut g, x + start, y, width - start, text[edges.prefix..stop], pen(color, terminal.ATTR_REVERSE))
+    let ink = plain(0)
+    ink.fg = .Rgb { r: 230, g: 230, b: 230 }
+    let number = plain(8)
+    if color != 0 {
+        if color == 1 {
+            ink.bg = .Rgb { r: 50, g: 35, b: 35 }
+            number.fg = .Rgb { r: 200, g: 140, b: 140 }
+            number.bg = .Rgb { r: 80, g: 40, b: 40 }
+        } else {
+            ink.bg = .Rgb { r: 35, g: 50, b: 40 }
+            number.fg = .Rgb { r: 140, g: 200, b: 160 }
+            number.bg = .Rgb { r: 40, g: 80, b: 50 }
+        }
+        terminal.clear_rect(mut g, ui.tokens.Area.new((x + inset).to_u16(), y.to_u16(), (width - inset).to_u16(), 1), ink)
     }
+    if gutter > 0 && line > 0 {
+        let _ = terminal.put_u64(mut g, x, y, gutter, line, number)
+        put(mut g, x + gutter, y, 1, " ", number)
+    }
+    // Git's prefix is retained for parsing, search and token byte offsets.
+    let from: u64 = 1
+    let skipped: u64 = 0
+    while skipped < scroll && from < text.len() {
+        let end = std.text.cluster_bounded(text, from, text.len()).end
+        skipped += ui.tokens.str_width_range_with(text, from, end, g.width_method, 4)
+        from = end
+    }
+    if from == text.len() { return }
+    put(mut g, x + inset, y, width - inset, text[from..], ink)
+    paint(mut g, x + inset, y, width - inset, text, tokens, colors, ink.bg, from)
+    if words.count > 0 { emphasize(mut g, x + inset, y, width - inset, text, from, words, color) }
     if query.is_empty() { return }
-    let at: u64 = 1
-    let col: u64 = inset + 1
+    let at = std.num.max(1, from)
+    let col = inset + at - from
     while at < text.len() && col < width {
         let offset = text[at..].find(query) ?? text.len()
         if offset == text.len() { break }
@@ -75,7 +96,52 @@ priv struct Frame {
     rows: u64 = 0
     sidebar: u64 = 0
     top: u64 = 0
-    cursor: u64 = 0
+    footer_hunk: u64 = std.u64.MAX
+}
+
+priv fn pane_height(h: u64, borders: bool) -> u64 {
+    if borders && h >= 4 { h - 3 } else { h - 2 }
+}
+
+priv fn outline(mut g: terminal.Grid, w: u64, bottom: u64, sidebar: u64, mid: u64) {
+    let line = plain(8)
+    for y in [0u64, bottom] {
+        terminal.fill_rect(mut g, ui.tokens.Area.new(0, y.to_u16(), w.to_u16(), 1), std.text.Char('─'), line)
+        put(mut g, 0, y, 1, if y == 0 { "┌" } else { "└" }, line)
+        put(mut g, w - 1, y, 1, if y == 0 { "┐" } else { "┘" }, line)
+        for x in [sidebar, mid] {
+            if x > 0 && x < w { put(mut g, x, y, 1, if y == 0 { "┬" } else { "┴" }, line) }
+        }
+    }
+    for y in 1..bottom { put(mut g, 0, y, 1, "│", line) }
+}
+
+priv fn footer(mut g: terminal.Grid, s: Review, w: u64, y: u64, status: str) {
+    let split = if w > status.len() { w - status.len() } else { 0 }
+    let x: u64 = 1
+    if split > 28 && !s.branch.is_empty() {
+        let badge = plain(0)
+        badge.fg = .Rgb { r: 180, g: 180, b: 220 }
+        badge.bg = .Rgb { r: 50, g: 50, b: 70 }
+        x = terminal.put_str_fit(mut g, x, y, split / 3, " ${s.branch} ", badge, .Middle) + 1
+    }
+    let plus = "+${s.added}"
+    let minus = "-${s.removed}"
+    let reserve = plus.len() + minus.len() + 3
+    if split > x + reserve + 3 {
+        x = put_path(mut g, x, y, split - x - reserve, s.files[s.file].label, plain(0)) + 1
+        let green = plain(0)
+        green.fg = .Rgb { r: 80, g: 200, b: 120 }
+        let red = plain(0)
+        red.fg = .Rgb { r: 240, g: 80, b: 80 }
+        put(mut g, x, y, plus.len(), plus, green)
+        put(mut g, x + plus.len() + 1, y, minus.len(), minus, red)
+    } else if split > 2 {
+        let _ = put_path(mut g, 1, y, split - 2, s.files[s.file].label, plain(0))
+    }
+    let hints = plain(0)
+    hints.fg = .Rgb { r: 140, g: 140, b: 160 }
+    put(mut g, split, y, w - split, status, hints)
 }
 
 priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
@@ -102,55 +168,56 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             let file = s.search.choices[i].file
             let style = if i == selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
             if i == selected { put(mut screen.grid, 1, y, 1, "›", plain(6)) }
-            let _ = terminal.put_str_fit(mut screen.grid, 3, y, w - 4, s.files[file].label, style, .Middle)
+            let _ = put_path(mut screen.grid, 3, y, w - 4, s.files[file].label, style)
         }
         put(mut screen.grid, 1, h - 1, w - 1, "Enter open   Esc cancel   ↑/↓ or Ctrl+p/n move", plain(6))
         last = Frame { cols: w, rows: h }
         return
     }
-    let sidebar: u64 = if w >= 100 && !s.focus { std.num.min(34, w / 5) } else { 0 }
-    let mid = sidebar + (w - sidebar) / 2
-    let gutter: u64 = if mid - sidebar > s.gutter + 9 { s.gutter } else { 0 }
-    let muted = pen(0, terminal.ATTR_DIM)
+    let sidebar: u64 = if s.focus { 0 } else { file_columns(s.comparison.layout, w) }
+    // A fixed file list prevents whole terminal rows from moving together.
+    // Skip the encoder's full-width scroll search while the sidebar is visible.
+    screen.enc.hard_scroll = sidebar == 0
+    let mid = if s.panel == '[' { w } else if s.panel == ']' { sidebar } else { sidebar + (w - sidebar) * s.comparison.layout.old_percent / 100 }
+    let narrow = if s.panel == '=' { std.num.min(mid - sidebar, w - mid) } else { w - sidebar }
+    let gutter: u64 = if narrow > s.gutter + 9 { s.gutter } else { 0 }
     let accent = pen(6, terminal.ATTR_BOLD)
     let mark = pen(6, terminal.ATTR_REVERSE)
-    let height = h - 2
+    let height = pane_height(h, s.comparison.layout.borders)
+    let edge: u64 = if height == h - 3 { 1 } else { 0 }
     if s.cursor < s.top { s.top = s.cursor }
     if s.cursor >= s.top + height { s.top = s.cursor + 1 - height }
     if s.top + height > s.rows.len() {
         s.top = if s.rows.len() > height { s.rows.len() - height } else { 0 }
     }
-    // A stationary viewport only needs the old and new cursor rows and the footer.
     let same_layout = last.cols == w && last.rows == h && last.sidebar == sidebar
     let stationary = same_layout && last.top == s.top
     let old_top = last.top
-    let previous = last.cursor
-    last = Frame { cols: w, rows: h, sidebar, top: s.top, cursor: s.cursor }
-    if same_layout {
-        terminal.clear_rect(mut screen.grid, ui.tokens.Area.new(0, screen.rows - 1, screen.cols, 1), plain(0))
-    } else {
+    // File, layout, mark and context changes invalidate the whole frame.
+    // In ordinary navigation only a hunk transition changes the footer.
+    let simple = s.search.prompt == .Closed && s.search.distance == 0 && s.search.query.is_empty()
+        && s.notice.is_empty() && !s.help
+    let hunk = s.rows[s.cursor].hunk
+    let reuse_footer = simple && same_layout && last.footer_hunk == hunk
+    last = Frame { cols: w, rows: h, sidebar, top: s.top,
+                   footer_hunk: if simple { hunk } else { std.u64.MAX } }
+    if !same_layout {
         terminal.clear(mut screen.grid)
-        let stats = "+${s.added}  -${s.removed}"
-        let reserve = if w > stats.len() + 28 { stats.len() + 3 } else { 0 }
+        if edge > 0 { outline(mut screen.grid, w, h - 2, sidebar, mid) }
         if sidebar > 0 {
-            put(mut screen.grid, 1, 0, sidebar - 2, "FILES  ${s.file + 1}/${s.files.len()}", accent)
+            put(mut screen.grid, 1, 0, sidebar - 2, " [1] Files · ${s.files.len()} ", if s.sidebar_active { accent } else { plain(8) })
+            draw_tree(mut screen.grid, mut s.tree, s.files, s.file, s.sidebar_active, sidebar, height, edge)
         }
-        let _ = terminal.put_str_fit(mut screen.grid, sidebar + 1, 0, w - sidebar - reserve - 1,
-                                     s.files[s.file].label, pen(0, terminal.ATTR_BOLD), .Middle)
-        if reserve > 0 {
-            let plus = "+${s.added}"
-            put(mut screen.grid, w - reserve + 1, 0, plus.len(), plus, plain(2))
-            put(mut screen.grid, w - reserve + 3 + plus.len(), 0, reserve, "-${s.removed}", plain(1))
-        }
+        let title = if s.sidebar_active { plain(8) } else { accent }
+        if s.panel != ']' { put(mut screen.grid, sidebar + edge, 0, mid - sidebar - 1, " [2] Old ", title) }
+        if s.panel != '[' { put(mut screen.grid, mid + edge, 0, w - mid - 1, if s.panel == ']' { " [2] New " } else { " New " }, title) }
     }
-    let start = if s.file >= height { s.file + 1 - height } else { 0 }
     for i in 0..height {
         let y = i + 1
-        if stationary && s.top + i != s.cursor && s.top + i != previous { continue }
-        // Reuse already painted rows when scrolling. Both cursor rows need
-        // fresh selection styling, and the sidebar stays fixed.
+        if stationary { break }
+        // Reuse every overlapping diff row. The sidebar stays fixed.
         let index = s.top + i
-        if same_layout && index != s.cursor && index != previous && index >= old_top && index < old_top + height {
+        if same_layout && index >= old_top && index < old_top + height {
             let from = (index - old_top + 1) * w + sidebar
             let end = from + w - sidebar
             let _ = terminal.put_lanes(mut screen.grid, y, sidebar,
@@ -161,41 +228,32 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         if same_layout {
             let area = ui.tokens.Area.new(sidebar.to_u16(), y.to_u16(), (w - sidebar).to_u16(), 1)
             terminal.clear_rect(mut screen.grid, area, plain(0))
-        } else if sidebar > 0 {
-            put(mut screen.grid, sidebar - 1, y, 1, "│", muted)
-            if start + i < s.files.len() {
-                let f = s.files[start + i]
-                let current = start + i == s.file
-                if current { put(mut screen.grid, 0, y, 1, "›", accent) }
-                match f.mark {
-                    .Viewed => put(mut screen.grid, 1, y, 1, "✓", plain(2)),
-                    .Pending => put(mut screen.grid, 1, y, 1, "·", muted),
-                    .Changed => put(mut screen.grid, 1, y, 1, "!", plain(3)),
-                    .Unread => { if f.fresh { put(mut screen.grid, 1, y, 1, "+", plain(2)) } }
-                }
-                let style = if current { mark } else { plain(0) }
-                if f.label.len() <= sidebar - 5 {
-                    put(mut screen.grid, 3, y, sidebar - 5, f.label, style)
-                } else {
-                    let _ = terminal.put_str_fit(mut screen.grid, 3, y, sidebar - 5, f.label, style, .Middle)
-                }
-            }
+        }
+        if edge > 0 {
+            put(mut screen.grid, sidebar, y, 1, "│", plain(8))
+            if mid < w { put(mut screen.grid, mid, y, 1, "│", plain(8)) }
+            put(mut screen.grid, w - 1, y, 1, "│", plain(8))
         }
         let idx = s.top + i
         if idx >= s.rows.len() { continue }
         let row = s.rows[idx]
-        let active = idx == s.cursor
-        if active { put(mut screen.grid, sidebar, y, 1, "›", accent) }
         if row.marker {
-            put(mut screen.grid, sidebar + 2, y, w - sidebar - 2, row.left, if active { mark } else { plain(6) })
+            put(mut screen.grid, sidebar + edge, y, w - sidebar - 2 * edge, row.left, plain(6))
         } else {
-            let edges = shared_edges(row.left, row.right)
-            pane(mut screen.grid, sidebar + 1, y, mid - sidebar - 2, gutter, row.old_line,
-                 row.left, active, if row.left.starts_with("-") { 1 } else { 0 }, edges, s.tokens, row.old_colors, needle(s.search))
-            put(mut screen.grid, mid, y, 1, "│", if active { accent } else { muted })
-            pane(mut screen.grid, mid + 1, y, w - mid - 1, gutter, row.new_line,
-                 new_text(row), active, if row.right.starts_with("+") { 2 } else { 0 }, edges, s.tokens, row.new_colors, needle(s.search))
+            let pair = changes(row.left, row.right)
+            if s.panel != ']' {
+                pane(mut screen.grid, sidebar + edge, y, mid - sidebar - edge - (if mid == w { edge } else { 0 }), gutter, row.old_line,
+                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal)
+            }
+            if s.panel != '[' {
+                pane(mut screen.grid, mid + edge, y, w - mid - 2 * edge, gutter, row.new_line,
+                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal)
+            }
         }
+    }
+    if reuse_footer { return }
+    if same_layout {
+        terminal.clear_rect(mut screen.grid, ui.tokens.Area.new(0, screen.rows - 1, screen.cols, 1), plain(0))
     }
     if s.search.prompt == .Find {
         put(mut screen.grid, 0, h - 1, w, "/${s.search.input}▏", accent)
@@ -205,7 +263,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         put(mut screen.grid, 0, h - 1, w, "Searching   Esc cancel", accent)
         return
     }
-    if !s.notice.is_empty() {
+    if !s.help && !s.notice.is_empty() {
         put(mut screen.grid, 0, h - 1, w, s.notice, plain(3))
         return
     }
@@ -218,11 +276,36 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         .Changed => "Changed",
         _ => "Unread"
     }
-    let status = if s.help && w < 120 { " / find  n/N  f files  j/k  J/K  ^h/l  gg/G  r  v  e  z  ?  q" }
-                 else if s.help { " j/k move   J/K hunk   Ctrl-h/l file   / find   n/N   f files   r refresh   v viewed   e edit   z focus   ? hide   q quit" }
-                 else if w < 96 { " $state   v toggle   ? keys   q quit" }
-                 else { " ${s.file + 1}/${s.files.len()} files    ${s.cursor + 1}/${s.rows.len()} rows    $state   / find   f files   v toggle   e edit   ? keys   q quit" }
-    put(mut screen.grid, 0, h - 1, w, status, muted)
+    let position = std.num.min(s.hunks, std.num.max(1, s.rows[s.cursor].hunk))
+    let mode = if s.context.full { "Full" } else if !s.context.source.is_empty() { "Local" } else { "Hunks" }
+    let status = if w < 40 { " ? help  q quit" }
+                 else if w < 78 { " $state  $mode  ? help  q quit" }
+                 else { " ($position/${s.hunks} hunks)  $mode  $state  ? help  q quit" }
+    footer(mut screen.grid, s, w, h - 1, status)
+    if s.help {
+        let lines: Vec<str> = [
+            "Keybindings", "  1 / 2      Focus files / diff     Tab hide files",
+            "  Enter      Open file / fold dir   - fold all",
+            "  Ctrl+j/k   Next / previous file   f file picker",
+            "  j/k  h/l   Move down/up, left/right",
+            "  Ctrl+d/u   Half page              gg/G top/end",
+            "  J/K  }/{   Next / previous hunk",
+            "  a          Full file              Enter expand",
+            "  Esc        Collapse context or cancel",
+            "  [ ] =      Old / new / both panes",
+            "  /  n/N     Search and step through matches",
+            "  Space      Mark viewed and advance in diff",
+            "  v          Toggle viewed          e edit",
+            "  r          Refresh                q quit",
+            "  ?          Close help"
+        ]
+        let width = std.num.min(w, 55)
+        let count = std.num.min(h, lines.len())
+        let x = (w - width) / 2
+        let y = (h - count) / 2
+        terminal.clear_rect(mut screen.grid, ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), count.to_u16()), plain(0))
+        for i in 0..count { put(mut screen.grid, x + 1, y + i, width - 2, lines[i], if i == 0 { mark } else { plain(0) }) }
+    }
 }
 
 test "emphasis excludes the diff sign and shared code" {
@@ -242,7 +325,7 @@ test "scrolling in either direction matches a fresh render of the same selection
     let caps = terminal.caps_for("xterm", "", .None, .None)
     let screen = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
     let frame = Frame {}
-    let cursors: Vec<u64> = [0, 3, 4, 5, 7, 3, 2, 0]
+    let cursors: Vec<u64> = [0, 3, 4, 5, 6, 3, 2, 0]
     for i in 0..cursors.len() {
         s.cursor = cursors[i]
         draw(mut s, mut screen, mut frame)
@@ -257,4 +340,33 @@ test "scrolling in either direction matches a fresh render of the same selection
         }
         let _ = screen.present(i + 1)
     }
+}
+
+test "pane scrolling moves immediately and keeps diff gutter and line colors distinct" {
+    let patch = "@@ -1,6 +1,6 @@\n one\n-return old\n+return new\n two\n three\n four\n five\n"
+    let file = File { path: "x", label: "x", fresh: false }
+    let s = Review { files: [move file], rows: project(patch) }
+    let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Dark, 80, 6)
+    let frame = Frame {}
+    draw(mut s, mut screen, mut frame)
+    let _ = screen.present(1)
+    scroll_pane(mut s, 4, 1, true)
+    draw(mut s, mut screen, mut frame)
+    assert s.top == 1 && edit_line(s.rows, s.cursor) == 2
+    assert terminal.cell_text(screen.grid, 0, 1) != "›"
+    assert terminal.cell_text(screen.grid, 4, 1) == "r" && terminal.cell_text(screen.grid, 44, 1) == "r"
+    let old = terminal.cell_style(screen.grid, 2, 1)
+    let new = terminal.cell_style(screen.grid, 42, 1)
+    assert old.fg == (terminal.Color.Rgb { r: 200, g: 140, b: 140 })
+    assert new.fg == (terminal.Color.Rgb { r: 140, g: 200, b: 160 })
+    assert old.bg == (terminal.Color.Rgb { r: 80, g: 40, b: 40 })
+    assert new.bg == (terminal.Color.Rgb { r: 40, g: 80, b: 50 })
+    assert terminal.cell_style(screen.grid, 24, 1).bg == (terminal.Color.Rgb { r: 50, g: 35, b: 35 })
+    assert terminal.cell_style(screen.grid, 64, 1).bg == (terminal.Color.Rgb { r: 35, g: 50, b: 40 })
+    assert terminal.cell_style(screen.grid, 11, 1).bg == (terminal.Color.Rgb { r: 100, g: 50, b: 50 })
+    assert terminal.cell_style(screen.grid, 51, 1).bg == (terminal.Color.Rgb { r: 40, g: 85, b: 55 })
+    scroll_pane(mut s, 4, 4, true)
+    assert s.top == 2 && s.cursor == 2
+    scroll_pane(mut s, 4, 4, false)
+    assert s.top == 0 && s.cursor == 0
 }

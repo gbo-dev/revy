@@ -56,12 +56,12 @@ def run(root, *, keys=b"", switch=False, idle=False):
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
     start = time.perf_counter()
     proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave,
-                            env=dict(os.environ, TERM="xterm-256color"))
+                            env=dict(os.environ, XDG_CONFIG_HOME=str(root / ".git" / "test-config"), TERM="xterm-256color"))
     samples = []
     try:
         frame = read_until(master, b"q quit")
         launch = (time.perf_counter() - start) * 1000
-        if b"-before" not in frame or b"+after" not in frame:
+        if b"before" not in frame or b"after" not in frame:
             raise RuntimeError("Incomplete initial frame")
         if idle or keys:
             # Drain trailing cursor instructions before observing idle behavior.
@@ -81,7 +81,7 @@ def run(root, *, keys=b"", switch=False, idle=False):
             os.write(master, b"\x0c")
             read_until(master, b"UNTRACKED")
             os.write(master, b"\x08")
-            read_until(master, b"-before")
+            read_until(master, b"before")
         os.write(master, b"q")
         read_until(master, b"\x1b[?1049l")
         _, status, usage = os.wait4(proc.pid, 0)
@@ -103,7 +103,7 @@ SCROLL = b"j" * 100 + b"k" * 100
 def profile():
     workloads = [
         ("launch", {}),
-        ("200 cursor moves", {"keys": b"jk" * 100}),
+        ("200 alternating scrolls", {"keys": b"jk" * 100}),
         ("200 scroll motions", {"keys": SCROLL}),
         ("two file switches", {"switch": True}),
         ("combined", {"keys": SCROLL, "switch": True}),

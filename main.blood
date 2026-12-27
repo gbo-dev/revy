@@ -7,7 +7,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
             std.sys.Stdio.write_out(HELP)?
             return 0
         }
-        let .Some(comparison) = parse(args) else { std.sys.Stdio.eprintln(HELP); return 2 }
+        let .Some(comparison) = parse(args, read_layout()) else { std.sys.Stdio.eprintln(HELP); return 2 }
         let s = Review { files: [], comparison: move comparison, dir: state_dir() }
         loop {
             match interact(mut s)? {
@@ -132,7 +132,11 @@ priv fn read_keys(mut io: Console, deadline: u64) needs { std.os.Libc, std.os.Ex
             let at = io.screen.keys.at
             let bs = code == terminal.KEY_BACKSPACE && mods == 0 && at > 0
                 && io.screen.rx.view_of()[at - 1] == 8
-            let motion = if bs || (mods == terminal.MOD_CTRL && code == 'h') {
+            let lf = code == terminal.KEY_ENTER && mods == 0 && at > 0
+                && io.screen.rx.view_of()[at - 1] == 10
+            let motion = if lf || (mods == terminal.MOD_CTRL && code == 'j') {
+                NEXT_FILE
+            } else if (mods == terminal.MOD_CTRL && code == 'k') || bs || (mods == terminal.MOD_CTRL && code == 'h') {
                 PREV_FILE
             } else if mods == terminal.MOD_CTRL && code == 'l' {
                 NEXT_FILE
@@ -147,7 +151,7 @@ priv fn show_busy(mut io: Console) needs { std.os.Libc, std.os.ExitCleanup, term
     let w = io.screen.cols.to_u64()
     if h == 0 || w == 0 { return }
     terminal.clear_rect(mut io.screen.grid, ui.tokens.Area.new(0, io.screen.rows - 1, io.screen.cols, 1), plain(0))
-    put(mut io.screen.grid, 0, h - 1, w, "Reading Git   Esc cancel   q quit", plain(6))
+    put(mut io.screen.grid, 0, h - 1, w, "Reading Git   Esc cancel   q to quit", plain(6))
     io.last = Frame {}
     if !present(mut io) { io.quit = true }
 }
@@ -201,9 +205,67 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
+        if s.help {
+            s.help = false
+            io.last = Frame {}
+            if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
+        }
         if motion == 'q' { return .Quit }
         if motion == 'r' { refresh(mut s, mut io); io.last = Frame {}; continue }
         if s.files.is_empty() { continue }
+        if io.screen.cols < 100 { s.sidebar_active = false }
+        if motion != 'g' { s.pending_g = false }
+        if motion == '?' { s.help = true; io.last = Frame {}; continue }
+        if motion == '1' || motion == '2' || motion == terminal.KEY_TAB || motion == 'z' {
+            if motion == '1' { s.focus = false }
+            if motion == terminal.KEY_TAB || motion == 'z' { s.focus = !s.focus }
+            s.sidebar_active = motion == '1' && io.screen.cols >= 100
+            io.last = Frame {}
+            continue
+        }
+        if s.sidebar_active {
+            let directory = s.tree.nodes[s.tree.visible[s.tree.selected]].file == std.u64.MAX
+            if motion == '-' || (directory && motion == terminal.KEY_ENTER) {
+                fold(mut s.tree, motion == '-')
+                io.last = Frame {}
+                continue
+            }
+            if directory && (motion == ' ' || motion == 'v' || motion == 'e') { continue }
+            if motion == 'j' || motion == 'k' || motion == terminal.KEY_DOWN || motion == terminal.KEY_UP {
+                tree_motion(mut s, motion == 'j' || motion == terminal.KEY_DOWN, mut io)
+                io.last = Frame {}
+                continue
+            }
+        }
+        if s.sidebar_active && motion == terminal.KEY_ENTER {
+            s.sidebar_active = false
+            io.last = Frame {}
+            continue
+        }
+        if motion == '[' || motion == ']' || motion == '=' {
+            s.panel = if s.panel == motion { '=' } else { motion }
+            io.last = Frame {}
+            continue
+        }
+        if motion == 'h' || motion == terminal.KEY_LEFT || motion == 'l' || motion == terminal.KEY_RIGHT {
+            if motion == 'h' || motion == terminal.KEY_LEFT {
+                s.horizontal = if s.horizontal >= 4 { s.horizontal - 4 } else { 0 }
+            } else { s.horizontal += 4 }
+            io.last = Frame {}
+            continue
+        }
+        let half = mods == terminal.MOD_CTRL && (code == 'd' || code == 'u')
+        let single = !s.sidebar_active &&
+            (motion == 'j' || motion == 'k' || motion == terminal.KEY_DOWN || motion == terminal.KEY_UP)
+        if single || half || motion == terminal.KEY_PAGE_UP || motion == terminal.KEY_PAGE_DOWN {
+            let height = pane_height(std.num.max(3, io.screen.rows.to_u64()), s.comparison.layout.borders)
+            let step = if single { 1 } else if half { std.num.max(1, height / 2) } else { height }
+            let down = code == 'd' || motion == terminal.KEY_PAGE_DOWN || motion == 'j' || motion == terminal.KEY_DOWN
+            scroll_pane(mut s, height, step, down)
+            continue
+        }
+        if motion == '}' { motion = 'J' }
+        if motion == '{' { motion = 'K' }
         if motion == '/' || motion == 'f' || (mods == terminal.MOD_CTRL && code == 'p') {
             s.pending_g = false
             s.search.input = ""
@@ -217,13 +279,22 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             seek(mut s, motion == 'N')
             continue
         }
-        if motion == terminal.KEY_ESCAPE { s.search.query = ""; io.last = Frame {}; continue }
-        if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
-        if motion == 'v' {
+        if motion == terminal.KEY_ESCAPE || motion == 'a' || motion == terminal.KEY_ENTER {
             s.pending_g = false
-            toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state" } }
+            if motion == terminal.KEY_ESCAPE { s.search.query = "" }
+            change_context(mut s, mut io, motion)
             io.last = Frame {}
             continue
+        }
+        if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
+        if motion == 'v' || motion == ' ' {
+            s.pending_g = false
+            io.last = Frame {}
+            if motion == 'v' || s.sidebar_active || s.files[s.file].mark != .Viewed {
+                toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state"; continue } }
+            }
+            if motion == 'v' || s.sidebar_active { continue }
+            motion = NEXT_FILE
         }
         if motion == 'e' {
             s.pending_g = false
@@ -232,12 +303,20 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         let before = s.file
         navigate(mut s, motion)
         if before != s.file {
-            load(mut s, mut io) catch {
-                std.sys.IoError { .. } => { s.file = before; s.notice = "Cannot open file" },
-                std.sys.Nonzero { .. } => { s.file = before; s.notice = "Git failed to load file" }
-            }
+            let file = s.file
+            s.file = before
+            open_file(mut s, file, mut io)
             io.last = Frame {}
         }
     }
     .Again
+}
+
+priv fn open_file(mut s: Review, file: u64, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let before = s.file
+    s.file = file
+    load(mut s, mut io) catch {
+        std.sys.IoError { .. } => { s.file = before; s.notice = "Cannot open file" },
+        std.sys.Nonzero { .. } => { s.file = before; s.notice = "Git failed to load file" }
+    }
 }

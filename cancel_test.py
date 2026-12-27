@@ -47,14 +47,14 @@ fi
 exec "$REAL_GIT" "$@"
 """)
     wrapper.chmod(0o700)
-    env = dict(os.environ, PATH=f"{home}:{os.environ['PATH']}", REAL_GIT=shutil.which("git"),
+    env = dict(os.environ, XDG_CONFIG_HOME=str(root / ".git" / "test-config"), PATH=f"{home}:{os.environ['PATH']}", REAL_GIT=shutil.which("git"),
                GATE=str(gate), IDS=str(ids), TERM="xterm-256color", XDG_STATE_HOME=str(home / "state"))
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
     proc = subprocess.Popen([EXE], cwd=root, env=env, stdin=slave, stdout=slave, stderr=slave)
     try:
         read_until(master, b"FIRST_SOURCE")
-        for keys in [b"r", b"\x0c", b"fb.txt\r", b"/TARGET\r"]:
+        for keys in [b"a", b"\r", b"r", b"\x0c", b"fb.txt\r", b"/TARGET\r"]:
             ids.write_text("")
             gate.touch()
             os.write(master, keys)

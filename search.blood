@@ -78,10 +78,10 @@ priv fn find_row(rows: Vec<Row>, query: str, back: bool, skip: u64) -> Option<u6
     .None
 }
 
-priv fn seek(mut s: Review, back: bool) {
+priv fn seek(mut s: Review, back: bool, initial: bool = false) {
     if s.search.query.is_empty() { s.notice = "Use / to search"; return }
     s.search.back = back
-    let skip = if back { s.rows.len() - s.cursor } else { s.cursor + 1 }
+    let skip = if initial { s.top } else if back { s.rows.len() - s.cursor } else { s.cursor + 1 }
     if find_row(s.rows, s.search.query, back, skip) is .Some(i) { s.cursor = i; return }
     s.search.distance = 1
 }
@@ -118,7 +118,7 @@ priv fn prompt_key(mut s: Review, code: u32, mods: u8, mut io: Console) needs { 
         if files {
             if s.search.choices.is_empty() { s.notice = "No matching files"; return }
             let file = s.search.choices[s.search.selected].file
-            if file == s.file { return }
+            if file == s.file { follow_file(mut s.tree, file); return }
             let patch = patch_for(s.files[file], s.comparison, mut io) catch {
                 std.sys.IoError { .. } => { s.notice = "Cannot open file"; return },
                 std.sys.Nonzero { .. } => { s.notice = "Git unavailable"; return }
@@ -127,7 +127,7 @@ priv fn prompt_key(mut s: Review, code: u32, mods: u8, mut io: Console) needs { 
             display_patch(mut s, patch, project(patch))
         } else {
             if !s.search.input.is_empty() { s.search.query = s.search.input.clone() }
-            seek(mut s, false)
+            seek(mut s, false, true)
         }
     } else if code == terminal.KEY_DOWN || (mods == terminal.MOD_CTRL && code == 'n') {
         if s.search.selected + 1 < s.search.choices.len() { s.search.selected += 1 }

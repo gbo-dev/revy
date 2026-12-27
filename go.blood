@@ -110,10 +110,10 @@ test "Go raw strings and comments end independently in split review" {
     let rows = project(patch)
     let tokens = highlight("cmd/main.go", mut rows)
     let grid = terminal.new_grid(40, 3)
-    let context = rows[2]
-    pane(mut grid, 0, 0, 40, 0, 2, context.left, false, 0, Edges {}, tokens, context.old_colors)
-    pane(mut grid, 0, 1, 40, 0, 2, new_text(context), false, 0, Edges {}, tokens, context.new_colors)
-    pane(mut grid, 0, 2, 40, 0, 12, rows[5].left, false, 0, Edges {}, tokens, rows[5].old_colors)
+    let context = rows[1]
+    pane(mut grid, 0, 0, 40, 0, 2, context.left, 0, Words {}, tokens, context.old_colors)
+    pane(mut grid, 0, 1, 40, 0, 2, new_text(context), 0, Words {}, tokens, context.new_colors)
+    pane(mut grid, 0, 2, 40, 0, 12, rows[3].left, 0, Words {}, tokens, rows[3].old_colors)
     assert terminal.cell_style(grid, 1, 0).fg == plain(tone_color(.Comment)).fg
     assert terminal.cell_style(grid, 1, 1).fg == plain(tone_color(.StringLit)).fg
     assert terminal.cell_style(grid, 1, 2).fg == plain(tone_color(.Keyword)).fg
@@ -123,7 +123,7 @@ test "Go source preserves quoted comment delimiters and numeric exponents" {
     let rows = project("@@ -0,0 +1 @@\n+go f(\"//\", '/', 0x1.fp-2i) // done\n")
     let tokens = highlight("main_test.go", mut rows)
     let grid = terminal.new_grid(60, 1)
-    pane(mut grid, 0, 0, 60, 0, 1, rows[1].right, false, 2, Edges {}, tokens, rows[1].new_colors)
+    pane(mut grid, 0, 0, 60, 0, 1, rows[0].right, 2, Words {}, tokens, rows[0].new_colors)
     assert terminal.cell_style(grid, 1, 0).fg == plain(tone_color(.Keyword)).fg
     assert terminal.cell_style(grid, 7, 0).fg == plain(tone_color(.StringLit)).fg
     assert terminal.cell_style(grid, 13, 0).fg == plain(tone_color(.StringLit)).fg

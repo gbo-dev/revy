@@ -1,10 +1,14 @@
 namespace revy
 
-priv struct File { path: str, label: str, fresh: bool, mark: Mark = .Unread }
+priv struct File { path: str, label: str, fresh: bool, status: str = "M", mark: Mark = .Unread }
 priv struct Row {
     left: str = ""
     right: str = ""
     marker: bool = false
+    hunk_start: bool = false
+    extra: bool = false
+    origin: u64 = 0
+    hunk: u64 = 0
     old_colors: Colors = Colors {}
     new_colors: Colors = Colors {}
     old_line: u64 = 0
@@ -18,9 +22,13 @@ priv fn new_text(row: Row) -> view str {
 
 priv struct Review {
     files: Vec<File>
+    tree: Tree = Tree {}
+    branch: str = ""
     comparison: Comparison = Comparison {}
     dir: str = ""
     patch_id: str = ""
+    identity: str = ""
+    context: Context = Context {}
     rows: Vec<Row> = []
     tokens: Vec<Token> = []
     file: u64 = 0
@@ -29,8 +37,12 @@ priv struct Review {
     search: Search = Search {}
     pending_g: bool = false
     focus: bool = false
+    sidebar_active: bool = false
+    panel: u32 = '='
+    horizontal: u64 = 0
     help: bool = false
     notice: str = ""
+    hunks: u64 = 0
     added: u64 = 0
     removed: u64 = 0
     gutter: u64 = 3
@@ -47,6 +59,7 @@ priv fn range_start(field: str) -> u64 {
 priv fn project(patch: str) -> Vec<Row> {
     let rows: Vec<Row> = []
     let body = false
+    let first = false
     let old: u64 = 0
     let new: u64 = 0
     let pair: u64 = 0
@@ -59,13 +72,14 @@ priv fn project(patch: str) -> Vec<Row> {
             old = range_start(fields[1])
             new = range_start(fields[2])
             body = true
-            rows.push(Row { left: move line, marker: true })
+            first = true
             pair = rows.len()
             deleting = false
         } else if body && raw.starts_with("-") {
             if !deleting { pair = rows.len() }
             deleting = true
-            rows.push(Row { left: move line, old_line: old })
+            rows.push(Row { hunk_start: first, left: move line, old_line: old })
+            first = false
             old += 1
         } else if body && raw.starts_with("+") {
             deleting = false
@@ -74,12 +88,14 @@ priv fn project(patch: str) -> Vec<Row> {
                 rows[pair].new_line = new
                 pair += 1
             } else {
-                rows.push(Row { right: move line, new_line: new })
+                rows.push(Row { hunk_start: first, right: move line, new_line: new })
                 pair = rows.len()
             }
+            first = false
             new += 1
         } else if body && raw.starts_with(" ") {
-            rows.push(Row { left: move line, old_line: old, new_line: new })
+            rows.push(Row { hunk_start: first, left: move line, old_line: old, new_line: new })
+            first = false
             old += 1
             new += 1
             pair = rows.len()
@@ -101,6 +117,9 @@ priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs
 
 priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { std.sys.Fs } {
     let f = s.files[s.file]
+    follow_file(mut s.tree, s.file)
+    s.context = Context {}
+    s.identity = identity(patch)
     s.patch_id = fingerprint(patch)
     let mark = read_mark(s.dir, f, s.patch_id) catch {
         std.sys.IoError { .. } => { s.notice = "Cannot read viewed state"; Mark.Unread },
@@ -112,12 +131,16 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
     s.added = 0
     s.removed = 0
     let last: u64 = 0
-    for row in s.rows {
+    s.hunks = 0
+    for row in mut s.rows {
+        if row.hunk_start { s.hunks += 1 }
+        row.hunk = s.hunks
         if row.left.starts_with("-") { s.removed += 1 }
         if row.right.starts_with("+") { s.added += 1 }
         last = std.num.max(last, std.num.max(row.old_line, row.new_line))
     }
     s.gutter = std.num.max(3, "$last".len())
+    s.horizontal = 0
     s.top = 0
     s.cursor = 0
 }
@@ -128,11 +151,7 @@ priv const NEXT_FILE: u32 = 12
 priv fn navigate(mut s: Review, key: u32) {
     let start = s.pending_g && key == 'g'
     s.pending_g = key == 'g' && !start
-    if key == 'z' { s.focus = !s.focus }
-    if key == '?' { s.help = !s.help }
-    if start { s.cursor = 0 }
-    if key == 'j' && s.cursor + 1 < s.rows.len() { s.cursor += 1 }
-    if key == 'k' && s.cursor > 0 { s.cursor -= 1 }
+    if start { s.cursor = 0; s.top = 0 }
     if key == 'G' && !s.rows.is_empty() { s.cursor = s.rows.len() - 1 }
     if key == NEXT_FILE && s.file + 1 < s.files.len() { s.file += 1 }
     if key == PREV_FILE && s.file > 0 { s.file -= 1 }
@@ -141,7 +160,7 @@ priv fn navigate(mut s: Review, key: u32) {
         let i = s.cursor
         while (next && i + 1 < s.rows.len()) || (!next && i > 0) {
             i = if next { i + 1 } else { i - 1 }
-            if s.rows[i].left.starts_with("@@") { s.cursor = i; break }
+            if s.rows[i].hunk_start { s.cursor = i; s.top = i; break }
         }
     }
 }
@@ -149,34 +168,35 @@ priv fn navigate(mut s: Review, key: u32) {
 test "uneven replacements preserve both sides before the next hunk" {
     let patch = "@@ -1,3 +1,2 @@\n-old\n-extra\n+new\n same\n@@ -12 +11 @@\n-tail\n+end\n"
     let rows = project(patch)
-    assert rows.len() == 6
-    assert rows[1].old_line == 1 && rows[1].new_line == 1
-    assert rows[2].old_line == 2 && rows[2].new_line == 0
-    assert rows[3].old_line == 3 && rows[3].new_line == 2
-    assert rows[5].old_line == 12 && rows[5].new_line == 11
-    assert rows[1].left == "-old" && rows[1].right == "+new"
-    assert rows[2].left == "-extra" && rows[2].right.is_empty()
-    assert rows[3].left == " same" && new_text(rows[3]) == " same"
+    assert rows.len() == 4
+    assert rows[0].old_line == 1 && rows[0].new_line == 1
+    assert rows[1].old_line == 2 && rows[1].new_line == 0
+    assert rows[2].old_line == 3 && rows[2].new_line == 2
+    assert rows[3].old_line == 12 && rows[3].new_line == 11
+    assert rows[0].left == "-old" && rows[0].right == "+new"
+    assert rows[1].left == "-extra" && rows[1].right.is_empty()
+    assert rows[2].left == " same" && new_text(rows[2]) == " same"
     let s = Review { files: [], rows: move rows }
     navigate(mut s, 'J')
-    assert s.cursor == 4
+    assert s.cursor == 3
     navigate(mut s, 'K')
     assert s.cursor == 0
 }
 
 test "additions stay on the right and cannot write terminal escapes" {
     let rows = project("@@ -0,0 +1,2 @@\n+\x1b[2Jtext\n+more\n")
-    assert rows[1].left.is_empty() && !rows[1].right.contains("\x1b")
-    assert rows[2].right == "+more"
+    assert rows[0].left.is_empty() && !rows[0].right.contains("\x1b")
+    assert rows[1].right == "+more"
 }
 
 @budget(max_heap_allocs: 0)
 priv fn check_motion(mut s: Review, key: u32) {
-    navigate(mut s, key)
+    if key == 'j' || key == 'k' { scroll_pane(mut s, 3, 1, key == 'j') }
+    else { navigate(mut s, key) }
 }
 
 test "every navigation transition stays within the review and reaches the nearest hunk" {
-    let patch = "@@ -1 +1 @@\n-a\n+b\n@@ -12 +12 @@\n-c\n+d\n@@ -25 +25 @@\n-e\n+f\n"
+    let patch = "@@ -1,2 +1,2 @@\n-a\n+b\n same\n@@ -12,2 +12,2 @@\n-c\n+d\n same\n@@ -25,2 +25,2 @@\n-e\n+f\n same\n"
     let files: Vec<File> = [
         File { path: "a", label: "a", fresh: false },
         File { path: "b", label: "b", fresh: true }
@@ -190,6 +210,7 @@ test "every navigation transition stays within the review and reaches the neares
             for pending in [false, true] {
                 for key in keys {
                     s.file = file
+                    s.top = std.num.min(row, 3)
                     s.cursor = row
                     s.pending_g = pending
                     check_motion(mut s, key)
@@ -203,4 +224,15 @@ test "every navigation transition stays within the review and reaches the neares
             }
         }
     }
+}
+
+// A manual scroll anchors editor handoff and expansion to the first visible row.
+// Search and explicit hunk jumps can still target any row in the viewport.
+priv fn scroll_pane(mut s: Review, height: u64, step: u64, down: bool) {
+    s.pending_g = false
+    let end = if s.rows.len() > height { s.rows.len() - height } else { 0 }
+    let before = s.top
+    s.top = if down { std.num.min(end, s.top + step) }
+            else if s.top > step { s.top - step } else { 0 }
+    if s.top != before { s.cursor = s.top }
 }

@@ -15,16 +15,25 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 
 | Keys | Action |
 | --- | --- |
-| j / k | Move down / up |
+| j / k or ↓ / ↑ | Move down / up in the focused pane |
+| h / l or ← / → | Scroll both sides horizontally |
+| Ctrl+d / Ctrl+u | Move half a page down / up |
+| PageDown / PageUp | Move a page down / up |
+| 1 / 2 | Focus files / diff |
+| [ / ] / = | Show old side / new side / both |
+| a | Toggle full-file context |
+| Enter | Expand nearby context, toggle a directory or focus the selected file |
+| - | Collapse or expand all directories in the sidebar |
 | gg / G | First / last row |
-| J / K | Next / previous hunk |
-| Ctrl+h / Ctrl+l | Previous / next file |
+| J / K or } / { | Next / previous hunk |
+| Ctrl+j / Ctrl+k or Ctrl+l / Ctrl+h | Next / previous file |
 | / | Find text in the diff |
 | n / N | Next / previous matching row across files |
 | f or Ctrl+p | Fuzzy find a changed file |
-| Esc | Cancel a prompt, Git read or scan, or clear search highlights |
-| z | Toggle the file sidebar on wide terminals |
+| Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
+| Tab or z | Toggle the file sidebar on wide terminals |
 | ? | Toggle key hints |
+| Space | Mark viewed and advance, or toggle viewed in the sidebar |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
 | e | Open the working-tree file in an external editor |
@@ -32,9 +41,23 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 
 Terminals that send the same byte for Backspace and Ctrl+h will move to the previous file with either key.
 
-Revy shows all hunks in the selected file side by side, with the context Git supplies. Unchanged stretches between hunks are omitted. Use `J` and `K` to jump between hunk headers.
+## Context
 
-Revy asks Git for one patch at a time. At 100 columns the file list appears. The header counts additions and deletions in the selected file. Each gutter shows its own source line number. Deletions and additions pair by order. Short, similar ASCII pairs highlight the differing span. Long lines clip at pane boundaries. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
+Start with Git’s hunks. Press Enter to reveal up to ten more lines on either side of the current hunk, repeating as needed. Press `a` for the whole file. Press `a` again or Esc to collapse. The target source line stays visible even when it would otherwise be hidden. Revy keeps its screen position where space allows. `J` and `K` jump to the first source row of each original hunk, even with full context. Git’s `@@` headers stay hidden.
+
+The first expansion reads a full patch through Git and checks both object IDs against the displayed patch. If they differ, press `r` to refresh. Expansion leaves viewed marks tied to the original patch. Further expansions use the same snapshot until collapse, refresh or a file switch. Extra context is limited to 8 MiB and 100,000 patch lines. Binary and mode-only changes have no text to expand.
+
+## Layout
+
+Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page.
+
+Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Truecolor terminals reproduce Lumen’s default dark palette.
+
+Adjust the [pane widths and compact folders](configuration.md) in the optional user config. Long paths shorten the directory portion first. A long filename gets a middle ellipsis to keep the extension visible. Panes are borderless by default. Use `revy --borders` for a frame with shared edges around the file tree and diff panes.
+
+Press `1` to focus the file tree. Move with `j` and `k` to preview a file or highlight a directory. Enter folds or opens a directory and `-` toggles the entire tree. Folding leaves the current patch open. File jumps and picker results reveal their parent folders. The tree keeps folds across refreshes and shows Git status alongside viewed marks. Press `2` to return to the diff.
+
+Revy asks Git for one patch at a time. At 100 columns the file list appears. The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. Each gutter shows its own source line number. Deletions and additions pair by order. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span. Long lines clip at pane boundaries. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
 
 The dim `╱` pattern marks the missing side of an addition or deletion.
 
@@ -44,7 +67,7 @@ Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch,
 
 ## Finding changes
 
-Type `/` and a literal, case-sensitive query. Matches on screen light up as you type. Press Enter to jump forward from the cursor. Search includes both sides and context lines, skips patch headers and wraps around the review. Multiple hits on a row share one stop. Press `n` or `N` to continue. Revy checks other patches on demand, so a miss can require one Git invocation per remaining file. Esc can interrupt the scan even while Git is reading a patch.
+Type `/` and a literal, case-sensitive query. Matches on screen light up as you type. Press Enter to find the first match starting at the top of the pane. Search includes both sides and context lines, skips patch headers and wraps around the review. Multiple hits on a row share one stop. Press `n` or `N` to continue. Revy checks other patches on demand, so a miss can require one Git invocation per remaining file. Esc can interrupt the scan even while Git is reading a patch.
 
 Press `f` or Ctrl+p and type part of a path. Letters must appear in order. For example, `rvw` matches `src/review.go`. The picker ignores ASCII case and favors filename matches, consecutive letters and word starts. Move with Ctrl+n / Ctrl+p or the arrow keys. Enter opens the selection and Esc returns to the diff.
 
@@ -56,8 +79,8 @@ State is local to the directory you launched from. Opening a subdirectory starts
 
 ## Syntax highlighting
 
-The native Blood lexer selects a language by extension. It covers Blood, Rust, Swift, Kotlin, JavaScript and TypeScript, Python, shell, JSON, C-family files, SQL, YAML, TOML and patches. Go uses a dedicated local lexer for keywords, predeclared names, literals and comments. Zig uses generic highlighting. Other files retain diff colors.
+The native Blood lexer selects a language by extension. It covers Blood, Rust, Swift, Kotlin, JavaScript and TypeScript, Python, shell, JSON, C-family files, SQL, YAML, TOML and patches. Go uses a dedicated local lexer for keywords, predeclared names, literals and comments. Markdown highlights hash headings, single-backtick code and fenced blocks. A recognized fence language selects its lexer, including Go. Unknown languages get a uniform code color. Zig uses generic highlighting. Other files retain diff colors.
 
-Each pane tracks multiline tokens independently within a hunk. The lexer starts fresh at each hunk because omitted lines can change the language state. A hunk starting inside a comment or string can therefore have inaccurate colors. Inline change emphasis takes precedence over syntax.
+Each pane tracks multiline tokens independently within a hunk. The lexer starts fresh at each hunk because omitted lines can change the language state. A hunk starting inside a comment or string can therefore have inaccurate colors. Inline changes use a stronger background while search matches take precedence.
 
 Only the selected patch retains tokens. The lexer skips rows over 4 KiB per side and stops at 512 KiB of displayed source or 65,536 colored spans per file. These limits affect color only.

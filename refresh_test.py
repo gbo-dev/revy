@@ -17,7 +17,7 @@ from perf import EXE, read_until
 def viewer(root, *args):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
-    env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=str(root.parent / "state"))
+    env = dict(os.environ, XDG_CONFIG_HOME=str(root / ".git" / "test-config"), TERM="xterm-256color", XDG_STATE_HOME=str(root.parent / "state"))
     proc = subprocess.Popen([EXE, *args], cwd=root, env=env, stdin=slave, stdout=slave, stderr=slave)
     try:
         yield master
@@ -99,3 +99,95 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"\x1b")
         read_until(fd, b"MIDDLE_SOURCE")
     print("Git comparisons, live refresh, search and file selection passed")
+
+    # Full context merges the Git hunks. The viewer must retain both stops.
+    lines = [f"source_{i:03}\n" for i in range(120)]
+    lines[0] = "BEGIN_FILE\n"
+    file.write_text("".join(lines))
+    git("add", "story.txt")
+    git("commit", "-qm", "distant changes")
+    lines[25] = "first replacement\n"
+    lines[95] = "second replacement\n"
+    file.write_text("".join(lines))
+    with viewer(root) as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"@@" not in frame and b"[2] Old" in frame and "│".encode() not in frame
+        os.write(fd, b"v")
+        read_until(fd, b"Viewe")
+        os.write(fd, b"\r")
+        read_until(fd, b"Local")
+        os.write(fd, b"aJ")
+        read_until(fd, b"2/2 hunks")
+        os.write(fd, b"Kgg")
+        read_until(fd, b"BEGIN_FILE")
+        os.write(fd, b"a")
+        read_until(fd, b"Hunks")
+        lines[10] = "edited between reads\n"
+        file.write_text("".join(lines))
+        os.write(fd, b"a")
+        read_until(fd, b"File changed")
+    with viewer(root, "--borders") as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"Changed" in frame
+        assert all(glyph.encode() in frame for glyph in "┌┬┐│└┴┘")
+        assert b"story.txt" in frame and b"+3" in frame
+        os.write(fd, b"]")
+        read_until(fd, b"New")
+        os.write(fd, b"?")
+        read_until(fd, b"Keybindings")
+        os.write(fd, b"?=")
+        read_until(fd, b"Old")
+    print("Context, stale identities, pane selection and help passed")
+
+    (root / "added.txt").write_text("UNTRACKED\n")
+    # Ctrl+j (LF) and Enter (CR) are distinct in the review loop.
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"\x0a")
+        read_until(fd, b"UNTRACKED")
+        os.write(fd, b"\x0b")
+        read_until(fd, b"first replacement")
+        os.write(fd, b"1j")
+        read_until(fd, b"UNTRACKED")
+        os.write(fd, b"\r ")
+        read_until(fd, b"PATH_ONLY")
+
+    with viewer(root) as fd:
+        frame = read_until(fd, b"q quit")
+        assert "▼".encode() in frame and b"data.txt" in frame
+        os.write(fd, b"1jj\r")
+        read_until(fd, "▶".encode())
+        os.write(fd, b"j")
+        read_until(fd, b"MIDDLE_SOURCE")
+        os.write(fd, b"k\r")
+        read_until(fd, "▼".encode())
+        os.write(fd, b"j")
+        read_until(fd, b"PATH_ONLY")
+        os.write(fd, b"-")
+        read_until(fd, "▶".encode())
+        os.write(fd, b"-")
+        read_until(fd, "▼".encode())
+
+    file.write_text("unchanged\n" * 100001)
+    git("add", "story.txt")
+    git("commit", "-qm", "large context")
+    file.write_text("changed\n" + "unchanged\n" * 100000)
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"a")
+        read_until(fd, b"Context exceeds")
+    print("File shortcuts and context limit passed")
+
+    config = root / ".git" / "test-config" / "revy" / "config"
+    config.parent.mkdir(parents=True)
+    config.write_text("file_width = 24\nold_percent = 40\nborders = true\n")
+    with viewer(root) as fd:
+        frame = read_until(fd, b"q quit")
+        assert "┬".encode() in frame
+    with viewer(root, "--no-borders") as fd:
+        assert "┬".encode() not in read_until(fd, b"q quit")
+    config.write_text("old_percent = 0\n")
+    with viewer(root) as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"Invalid Revy config" in frame and "┬".encode() not in frame
+    print("XDG config, flag precedence and invalid layout recovery passed")

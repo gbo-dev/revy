@@ -1,0 +1,88 @@
+namespace revy
+
+@derive(Copy)
+priv struct Layout {
+    file_width: u64 = 0
+    old_percent: u64 = 50
+    borders: bool = false
+    compact_folders: bool = true
+}
+
+priv fn file_columns(layout: Layout, width: u64) -> u64 {
+    if width < 100 { return 0 }
+    if layout.file_width == 0 { return std.num.min(36, width * 22 / 100) }
+    std.num.min(layout.file_width, width / 2)
+}
+
+priv fn settings(text: str) -> Option<Layout> {
+    let layout = Layout {}
+    for raw in text.lines() {
+        let line = raw[0..(raw.find("#") ?? raw.len())].trim()
+        if line.is_empty() { continue }
+        let split = line.find("=") ?? line.len()
+        if split == line.len() { return .None }
+        let key = line[0..split].trim()
+        let value = line[split + 1..].trim()
+        if key == "file_width" {
+            if value == "auto" { layout.file_width = 0; continue }
+            let n = std.num.parse_u64(value) ?? 0
+            if n < 16 { return .None }
+            layout.file_width = n
+        } else if key == "old_percent" {
+            let n = std.num.parse_u64(value) ?? 0
+            if n < 20 || n > 80 { return .None }
+            layout.old_percent = n
+        } else if key == "borders" || key == "compact_folders" {
+            if value != "true" && value != "false" { return .None }
+            if key == "borders" { layout.borders = value == "true" }
+            else { layout.compact_folders = value == "true" }
+        } else { return .None }
+    }
+    .Some(layout)
+}
+
+priv fn read_layout() -> Layout needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    if !base.starts_with("/") {
+        let home = std.sys.Env.var("HOME") ?? ""
+        if !home.starts_with("/") { return Layout {} }
+        base = "$home/.config"
+    }
+    let path = "$base/revy/config"
+    let info = std.sys.Fs.stat(path) catch {
+        std.sys.IoError { kind: .NotFound, .. } => { return Layout {} },
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("Cannot access $path"); return Layout {} }
+    }
+    if info.kind == .File && info.len <= 16384 {
+        let data = std.sys.Fs.read_text(path) catch {
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("Cannot read $path"); return Layout {} },
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("Invalid UTF-8 in $path"); return Layout {} }
+        }
+        if settings(data) is .Some(layout) { return layout }
+    }
+    std.sys.Stdio.eprintln("Invalid Revy config at $path. Using defaults.")
+    Layout {}
+}
+
+test "layout defaults, fixed columns, bounds and CLI overrides" {
+    assert file_columns(Layout {}, 120) == 26
+    assert file_columns(Layout {}, 240) == 36
+    let .Some(layout) = settings("# layout\nfile_width = 60\nold_percent=40 # split\nborders=true\ncompact_folders=false") else { assert false; return }
+    assert file_columns(layout, 99) == 0 && file_columns(layout, 100) == 50 && file_columns(layout, 160) == 60
+    assert !layout.compact_folders && layout.old_percent == 40
+    let .Some(c) = parse(["--no-borders"], layout) else { assert false; return }
+    assert !c.layout.borders
+    assert settings("file_width=2").is_none() && settings("old_percent=99").is_none()
+    assert settings("borders=maybe").is_none() && settings("unknown=true").is_none()
+}
+
+test "the configured split applies to the space remaining after the sidebar" {
+    let file = File { path: "x", label: "x", fresh: false }
+    let layout = Layout { file_width: 24, old_percent: 40, borders: true }
+    let s = Review { files: [move file], rows: project("@@ -1 +1 @@\n-a\n+b\n"), comparison: Comparison { layout } }
+    let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Dark, 120, 8)
+    let frame = Frame {}
+    draw(mut s, mut screen, mut frame)
+    assert terminal.cell_text(screen.grid, 24, 0) == "┬"
+    assert terminal.cell_text(screen.grid, 62, 0) == "┬"
+}

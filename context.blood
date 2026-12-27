@@ -1,0 +1,145 @@
+namespace revy
+
+// The Git index line contains both full object IDs. Context changes the patch
+// fingerprint, so the condensed patch remains the only source of viewed state.
+priv fn identity(patch: str) -> str {
+    let end = patch.find("\n@@") ?? patch.len()
+    for line in patch[0..end].lines() {
+        if line.starts_with("index ") { return line.clone() }
+    }
+    ""
+}
+
+priv struct Context {
+    source: Vec<Row> = []
+    visible: Vec<bool> = []
+    full: bool = false
+}
+
+// Match by both coordinates, including one-sided additions and deletions.
+// Git can merge every hunk. Only the original patch supplies navigation targets.
+priv fn combine(base: Vec<Row>, expanded: Vec<Row>) -> Option<Context> {
+    let ctx = Context {}
+    let i: u64 = 0
+    for row in expanded {
+        if i < base.len() && row.old_line == base[i].old_line && row.new_line == base[i].new_line
+            && row.left == base[i].left && row.right == base[i].right {
+            let matched = row.clone()
+            matched.hunk_start = base[i].hunk_start
+            matched.extra = base[i].extra
+            ctx.source.push(move matched)
+            ctx.visible.push(true)
+            i += 1
+        } else if row.left.starts_with(" ") {
+            let extra = row.clone()
+            extra.hunk_start = false
+            extra.extra = true
+            ctx.source.push(move extra)
+            ctx.visible.push(false)
+        } else { return .None }
+    }
+    if i != base.len() { return .None }
+    .Some(move ctx)
+}
+
+priv fn reveal(mut ctx: Context, cursor: u64) {
+    let lo = cursor
+    let hi = cursor + 1
+    while lo > 0 && ctx.visible[lo - 1] && !ctx.source[lo].hunk_start { lo -= 1 }
+    while hi < ctx.source.len() && ctx.visible[hi] && !ctx.source[hi].hunk_start { hi += 1 }
+    while lo > 0 && ctx.visible[lo - 1] && ctx.source[lo - 1].extra { lo -= 1 }
+    let start = if lo > 10 { lo - 10 } else { 0 }
+    for i in start..std.num.min(hi + 10, ctx.source.len()) { ctx.visible[i] = true }
+}
+
+priv fn reframe(mut s: Review, cursor: u64, collapse: bool) {
+    let offset = if s.cursor >= s.top { s.cursor - s.top } else { 0 }
+    let rows: Vec<Row> = []
+    let last: u64 = 0
+    let hunk: u64 = 0
+    for i in 0..s.context.source.len() {
+        let row = s.context.source[i]
+        if i == cursor { s.cursor = rows.len() }
+        else if row.extra && (collapse || (!s.context.full && !s.context.visible[i])) { continue }
+        let copy = row.clone()
+        copy.origin = i
+        if row.hunk_start { hunk += 1 }
+        copy.hunk = hunk
+        last = std.num.max(last, std.num.max(row.old_line, row.new_line))
+        rows.push(move copy)
+    }
+    s.rows = move rows
+    s.gutter = std.num.max(3, "$last".len())
+    s.top = if s.cursor > offset { s.cursor - offset } else { 0 }
+    s.tokens = highlight(s.files[s.file].path, mut s.rows)
+    if collapse { s.context = Context {} }
+}
+
+priv fn change_context(mut s: Review, mut io: Console, key: u32) needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if key == terminal.KEY_ENTER && s.context.full { return }
+    let collapse = key == terminal.KEY_ESCAPE || (key == 'a' && s.context.full)
+    let cursor = s.rows[s.cursor].origin
+    if s.context.source.is_empty() {
+        if collapse { return }
+        if s.hunks == 0 || s.identity.is_empty() { s.notice = "No text context available"; return }
+        let patch = patch_for(s.files[s.file], s.comparison, mut io, true) catch {
+            std.sys.IoError { .. } => { s.notice = "Cannot read context (8 MiB limit)"; return },
+            std.sys.Nonzero { .. } => { s.notice = "Git failed to load context"; return }
+        }
+        if identity(patch) != s.identity { s.notice = "File changed. Press r to refresh"; return }
+        let count: u64 = 0
+        for i in 0..patch.len() {
+            if patch.byte(i) == 10 { count += 1 }
+            if count > 100000 { s.notice = "Context exceeds 100000 lines"; return }
+        }
+        let .Some(ctx) = combine(s.rows, project(patch)) else { s.notice = "Context mismatch. Press r to refresh"; return }
+        s.context = move ctx
+        let n: u64 = 0
+        for i in 0..s.context.source.len() {
+            if !s.context.visible[i] { continue }
+            if n == s.cursor { cursor = i; break }
+            n += 1
+        }
+    }
+    if key == 'a' { s.context.full = !collapse }
+    if key == terminal.KEY_ENTER && !s.context.full { reveal(mut s.context, cursor) }
+    reframe(mut s, cursor, collapse)
+}
+
+test "full and local context retain source coordinates, viewport and original hunk boundaries" {
+    let base = project("@@ -2 +2 @@ first\n-b\n+B\n@@ -6 +6 @@ last\n-f\n+F\n")
+    let expanded = project("@@ -1,7 +1,7 @@\n a\n-b\n+B\n c\n d\n e\n-f\n+F\n g\n")
+    let .Some(ctx) = combine(base, expanded) else { assert false; return }
+    let file = File { path: "x", label: "x", fresh: false, mark: .Viewed }
+    let s = Review { files: [move file], rows: move base, cursor: 1, top: 0, context: move ctx }
+    s.context.full = true
+    reframe(mut s, 5, false)
+    assert s.rows.len() == 7 && s.cursor - s.top == 1
+    assert s.rows[s.cursor].old_line == 6 && edit_line(s.rows, s.cursor) == 6
+    navigate(mut s, 'K')
+    assert s.cursor == 1 && s.rows[s.cursor].new_line == 2
+    navigate(mut s, 'J')
+    assert s.cursor == 5 && s.rows[s.cursor].new_line == 6
+    s.context.full = false
+    reveal(mut s.context, 5)
+    reframe(mut s, 5, false)
+    assert s.rows[s.cursor].hunk_start
+    reframe(mut s, 3, true)
+    assert s.rows.len() == 3 && edit_line(s.rows, s.cursor) == 4
+    assert s.files[0].mark == .Viewed
+    assert combine(s.rows, expanded).is_some()
+}
+
+test "repeated expansion only grows the selected hunk" {
+    let ctx = Context {}
+    for i in 0..100 {
+        let header = i == 25 || i == 85
+        ctx.source.push(Row { left: " text", extra: !header, hunk_start: header })
+        ctx.visible.push(header)
+    }
+    reveal(mut ctx, 25)
+    assert ctx.visible[15] && ctx.visible[35] && !ctx.visible[14] && !ctx.visible[36]
+    reveal(mut ctx, 25)
+    assert ctx.visible[5] && ctx.visible[45] && !ctx.visible[4] && !ctx.visible[46]
+    assert !ctx.visible[84] && !ctx.visible[86]
+}

@@ -1,7 +1,25 @@
-# External editor
+# Configuration
+
+Revy reads `$XDG_CONFIG_HOME/revy/config` once at startup. When the base is unset, empty or relative, it uses `~/.config/revy/config`. The file is optional. These are the defaults.
+
+```ini
+file_width = auto
+old_percent = 50
+compact_folders = true
+borders = false
+```
+
+- `file_width` accepts `auto` or a fixed number of columns starting at 16. Auto uses 22% of the terminal up to 36 columns. Fixed widths are capped at half the terminal. The tree hides below 100 columns.
+- `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest.
+- `compact_folders` displays chains of single-child directories as one expandable row.
+- `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
+
+Use one setting per line. Comments start with `#`. Invalid settings, unreadable files and files over 16 KiB produce a warning and fall back to defaults.
+
+## External editor
 
 Press `e` to give the terminal to your editor. Revy chooses the first nonempty value of `REVY_EDITOR`, `VISUAL` and `EDITOR`, falling back to `vi`. Set one executable name or path, for example `REVY_EDITOR=nvim`. Revy passes `+line` and the file as separate arguments. The VS Code executable `code` receives `--wait --goto file:line`. For other flags or argument formats, use a wrapper executable.
 
-The working-tree gutter determines the target. For a deletion Revy picks the nearest visible working-tree line, preferring the following line on ties. A hunk header opens the first working-tree line of that hunk. Files without line information open at line 1. Deleted files and symlink paths are unavailable.
+The working-tree gutter determines the target. For a deletion Revy picks the nearest visible working-tree line, preferring the following line on ties. Scrolling targets the first visible row. A search or hunk jump targets its result. Files without line information open at line 1. Deleted files and symlink paths are unavailable.
 
 Close the editor to reload the review. Revy follows the same path and source line when possible. If the file is clean, Revy selects the next file or the preceding one at the end of the list. If the entire review is clean, Revy exits unless watch mode is active.

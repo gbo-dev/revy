@@ -1,0 +1,60 @@
+namespace revy
+
+// A fenced block owns the native lexer until the matching closing fence.
+// Both sides of a patch have independent scanner state.
+priv fn markdown_line(mut lexer: Scanner, code: str, mut out: Vec<syntax.Span>) {
+    out.clear()
+    let start: u64 = 0
+    while start < code.len() && code.byte(start) == ' ' && start < 4 { start += 1 }
+    let ch: u8 = if start < code.len() { code.byte(start) } else { 0 }
+    let end = start
+    if start < 4 && (ch == 96 || ch == '~' || ch == '#') {
+        while end < code.len() && code.byte(end) == ch { end += 1 }
+    }
+    let count = end - start
+    if ch != '#' && count >= 3 {
+        let rest = code[end..].trim()
+        if lexer.fence == 0 || (ch == lexer.fence && count >= lexer.fence_len && rest.is_empty()) {
+            if lexer.fence == 0 {
+                lexer.fence = ch
+                lexer.fence_len = count
+                let name = rest[0..(rest.find(" ") ?? rest.len())]
+                lexer.native = syntax.start(name)
+                lexer.go = name == "go" && lexer.native.language == .Plain
+                lexer.mode = .Code
+            } else { reset(mut lexer) }
+            out.push(syntax.Span { start: 0, end: code.len(), tone: .Comment })
+            return
+        }
+    }
+    if lexer.fence != 0 {
+        if lexer.go { go_line(mut lexer.mode, code, mut out) }
+        else if lexer.native.language == .Plain { out.push(syntax.Span { start: 0, end: code.len(), tone: .Info }) }
+        else { syntax.lex_line(mut lexer.native, code, mut out) }
+        return
+    }
+    if ch == '#' && count > 0 && count <= 6 && (end == code.len() || code.byte(end) == ' ') {
+        out.push(syntax.Span { start: 0, end: code.len(), tone: .Keyword })
+        return
+    }
+    let at: u64 = 0
+    while at < code.len() {
+        let open = code[at..].find("\x60") ?? code.len()
+        if open == code.len() { break }
+        let left = at + open
+        let close = code[left + 1..].find("\x60") ?? code.len()
+        if close == code.len() { break }
+        if left > at { out.push(syntax.Span { start: at, end: left, tone: .Plain }) }
+        at = left + 2 + close
+        out.push(syntax.Span { start: left, end: at, tone: .Info })
+    }
+}
+
+test "Markdown headings, inline code and language fences reset independently" {
+    let rows = project("@@ -1,5 +1,5 @@\n # Title\n Try \x60revy\x60\n-~~~go\n+~~~rust\n func foo()\n ~~~\n@@ -30 +30 @@\n func foo()\n")
+    let tokens = highlight("README.md", mut rows)
+    assert tokens[rows[0].old_colors.start.to_u64()].color == 5
+    assert tokens[rows[1].old_colors.start.to_u64()].start == 5
+    assert tokens[rows[3].old_colors.start.to_u64()].color == 5
+    assert rows[5].old_colors.start == rows[5].old_colors.end
+}
