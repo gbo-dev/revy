@@ -2,6 +2,8 @@
 
 Use Git to list changes and generate the patch for the active file. This keeps Git semantics and avoids linking a second Git implementation. Each Git read owns a process group so cancellation stops helpers too. Check for input while draining output and waiting for exit. Publish a patch only after a successful read so cancellation cannot pair a new filename with the previous diff.
 
+Ordinary startup borrows the terminal descriptors during discovery. Enter raw mode and allocate the full grid when a review is ready, or when a Git read takes 100 ms and needs a cancellable progress frame. A fast clean launch writes only `No changes`. Watch mode enters immediately because an empty review remains interactive.
+
 Project each hunk into rows carrying old and new source coordinates. Keep the terminal and editor separate from patch parsing. Editor handoff releases the terminal and restores the review by path and source line. Highlighting consumes sanitized source and has a fixed budget per patch.
 
 Keep this implementation while it meets the [requirements](../requirements.md). If a different language becomes worthwhile, carry the terminal workloads and behavioral checks across. Compare the same interactions before replacing working code.

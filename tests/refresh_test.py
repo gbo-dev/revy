@@ -50,6 +50,15 @@ with tempfile.TemporaryDirectory() as directory:
         git("commit", "-qm", text)
     clean = subprocess.run([EXE], cwd=root, capture_output=True, check=True)
     assert clean.stdout == b"No changes\n", clean
+    master, slave = pty.openpty()
+    try:
+        before = termios.tcgetattr(slave)
+        clean = subprocess.run([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, timeout=3, check=True)
+        assert termios.tcgetattr(slave) == before
+        assert read_until(master, b"No changes") == b"No changes\r\n"
+    finally:
+        os.close(master)
+        os.close(slave)
     (root / "only.txt").write_text("ONLY_UNTRACKED\n")
     with viewer(root) as fd:
         read_until(fd, b"ONLY_UNTRACKED")

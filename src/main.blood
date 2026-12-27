@@ -29,6 +29,7 @@ priv struct Key { code: u32, mods: u8, motion: u32 }
 
 priv struct Console {
     host: terminal.Host
+    opened: bool = false
     git: str = "git"
     screen: terminal.Screen
     last: Frame = Frame {}
@@ -44,6 +45,18 @@ priv fn close_console(move io: Console) needs { std.os.Libc, std.os.ExitCleanup,
     let _ = terminal.Host.close(move host)
 }
 
+priv fn activate(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if !io.opened {
+        let host = terminal.Host.open_options(terminal.HostOptions { mouse: false, kitty: false, probes: false })
+        let old = std.mem.replace(mut io.host, move host)
+        let _ = terminal.Host.close(move old)
+        io.opened = true
+        let size = io.host.size()
+        io.screen.fit(size.ws_col, size.ws_row)
+    }
+    io.host.is_tty()
+}
+
 priv fn present(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     io.rev += 1
     let n = io.screen.present(io.rev)
@@ -52,17 +65,11 @@ priv fn present(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup
 
 // Leaving this scope restores the terminal before another process takes over.
 priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let host = terminal.Host.open_options(terminal.HostOptions { mouse: false, kitty: false, probes: false })
-
-    if !host.is_tty() && s.comparison.live {
-        let _ = terminal.Host.close(move host)
-        std.sys.Stdio.eprintln("A terminal is required")
-        return .Error
-    }
-    let size = host.size()
-    let screen = terminal.Screen.from_caps(terminal.caps_from_env(), if s.comparison.layout.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, size.ws_col, size.ws_row)
-    let io = Console { host: move host, screen: move screen }
+    // Borrow descriptors for discovery without changing the caller's terminal.
+    let screen = terminal.Screen.from_caps(terminal.caps_from_env(), if s.comparison.layout.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, 1, 1)
+    let io = Console { host: terminal.Host.from_fds(0, 1), screen: move screen }
     defer close_console(move io)
+    if s.comparison.live && !activate(mut io) { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     let program = git_program(mut io)
     if io.cancelled { return .Quit }
     io.git = move program
@@ -126,7 +133,7 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
         if !notice.is_empty() { s.notice = notice.clone() }
     }
     if s.files.is_empty() && !s.comparison.stacked { return .Clean }
-    if !io.host.is_tty() { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
+    if !activate(mut io) { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     loop {
         let action = turn(mut s, mut io, 0)
         if action is .Again { continue }
