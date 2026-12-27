@@ -19,7 +19,7 @@ PR mode fetches only on launch, updating the local `refs/revy/pr/NUMBER` cache. 
 
 Git resolves revisions. Working-tree comparisons include non-ignored untracked files. Historical comparisons exclude them and disable editor handoff. Watch mode observes the launch directory recursively and skips Git metadata. Use `r` for changes outside the watched tree or changes to Git references alone. Working-tree comparisons use the requested revision on each Git read.
 
-For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File changes, context expansion and search all use the same resolved commits, even if a branch moves. Press `r` or `R` to resolve the original names again. If a name disappears or refresh fails, the previous comparison stays open. Three dots keep Git’s merge-base interpretation.
+For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File changes, context expansion and search all use the same resolved commits, even if a branch moves. Press `r` to resolve the original names again. If a name disappears or refresh fails, the previous comparison stays open. Three dots keep Git’s merge-base interpretation.
 
 ## Local data and remote access
 
@@ -55,14 +55,13 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
 | ? | Open compact help. Tab switches between compact and full help. Scroll with j/k or the arrow keys. |
-| Space | Mark viewed and advance to outstanding work |
-| O | Visit the next outstanding file without marking the current one |
+| Space | Mark viewed and advance to unreviewed changes |
+| O | Visit the next unreviewed file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | d | Toggle changes since you marked this file viewed in this session |
 | v | Toggle viewed status for the displayed patch |
-| r | Refresh files and the selected patch |
-| R | Refresh and verify all saved marks in the comparison |
+| r | Refresh and verify all saved marks in the comparison |
 | F | Run a read-only final review check |
 | e | Open the working-tree file in an external editor |
 | q | Quit |
@@ -129,7 +128,7 @@ Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch,
 
 ## Reading during live edits
 
-In `--watch`, filesystem changes update the file tree and totals while the displayed patch stays in place. A clean review still opens the first change automatically. If the open patch changes, **File updated** appears in the footer. Press `r` to load the latest version near the same source line, or `R` to refresh and recheck saved marks. Switching away and back also loads the latest patch.
+In `--watch`, filesystem changes update the file tree and totals while the displayed patch stays in place. A clean review still opens the first change automatically. If the open patch changes, **File updated** appears in the footer. Press `r` to load the latest version near the same source line and recheck saved marks. Switching away and back also loads the latest patch.
 
 You can keep scrolling, copying and annotating the old version. Viewed marks and notes apply to that version alone. The tree flags the newer patch with `!`. Already loaded context stays available. Reading more context from Git requires a matching file identity. The editor always opens the live working file.
 
@@ -153,13 +152,15 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
+Hunk marks persist across restarts without a time limit. They belong to the exact file patch. A new patch invalidates partial and complete progress for that file. Other files retain their marks.
+
 Use `o` to skip reviewed hunks without changing any marks. It follows the original hunk boundaries even in expanded context. If only the current hunk remains or all hunks are viewed, the footer says so and the pane stays put. Use `O` to move between files.
 
 The footer counts only verified whole files. Space and `O` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks batches until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
 
-After another editing pass, press `R` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `O` to visit outstanding work. New paths start unread. A path that left the comparison no longer contributes to the count.
+After another editing pass, press `r` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `O` to visit unreviewed changes. New paths start unread. A path that left the comparison no longer contributes to the count.
 
-Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks renames and untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `R` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup and `r` still load only the active patch.
+Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks renames and untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `r` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup loads only the active patch. Both `r` and its alias `R` load that patch first and then verify saved marks in interruptible batches.
 
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 
@@ -167,7 +168,7 @@ State is local to the directory you launched from. Opening a subdirectory starts
 
 ### Since viewed
 
-Mark a working-tree file viewed with `v` or Space. Leave Revy open while you or an agent edit it. Press `R` to recheck marks, `O` to find outstanding files and `d` on a changed file. **Since viewed** compares the text you acknowledged with the refreshed file. The left side shows the viewed version and the right side shows the current version.
+Mark a working-tree file viewed with `v` or Space. Leave Revy open while you or an agent edit it. Press `r` to recheck marks, `O` to find unreviewed files and `d` on a changed file. **Since viewed** compares the text you acknowledged with the refreshed file. The left side shows the viewed version and the right side shows the current version.
 
 Press `d` or Esc to restore the full comparison and its scroll position. Switching files or refreshing also returns to the full comparison. You can scroll, jump between changes with `J/K` and copy text in either view. Return to the full comparison for notes, context expansion and hunk progress. Marking viewed from either view acknowledges the complete patch.
 
@@ -175,7 +176,7 @@ The prototype keeps up to 128 recent text snapshots in memory, limited to 256 Ki
 
 ## Final review check
 
-Press `F` before finishing. The report shows the comparison, UTC completion time and counts of viewed, changed, partially viewed, unread and unverified files. Scroll with `j/k`. Press Esc to interrupt the check or close the report. The displayed patch, saved marks and notes stay unchanged. Use `R` to refresh and revalidate the review, then `O` to visit outstanding files.
+Press `F` before finishing. The report shows the comparison, UTC completion time and counts of viewed, changed, partially viewed, unread and unverified files. Scroll with `j/k`. Press Esc to interrupt the check or close the report. The displayed patch, saved marks and notes stay unchanged. Use `r` to refresh and revalidate the review, then `O` to visit unreviewed files.
 
 The check lists the current comparison and reads every patch, including files without marks. It flags new and removed paths, differences from the open patch, moved references and changes detected during the check. It distinguishes binary, mode-only and empty files from failed reads, incomplete hunks and patches larger than the 8 MiB check limit. Limited previews remain visible even if marked viewed.
 

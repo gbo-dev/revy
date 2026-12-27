@@ -100,9 +100,9 @@ test "automatic sidebar fits rendered tree labels and stays stable across folds"
     assert sidebar_width(s, 160) == 16
     add_files(mut s.files, "src/日本語_test.go\x00", true)
     s.tree = build_tree(s.files, Tree {})
-    assert sidebar_width(s, 160) == 21
+    assert sidebar_width(s, 160) == 22
     fold(mut s.tree, true)
-    assert sidebar_width(s, 160) == 21
+    assert sidebar_width(s, 160) == 22
     s.comparison.layout.file_width = 32
     assert sidebar_width(s, 160) == 32
 }

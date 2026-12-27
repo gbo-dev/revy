@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(master, b"Viewed")
         file.write_text("SECOND_ROUND\nkeep\nnew\n")
         os.write(master, b"r")
-        read_until(master, b"Changed")
+        read_until(master, b"1 changed")
         os.write(master, b"d")
         frame = read_until(master, b"d all changes", strip_styles=True)
         assert b"FIRST_ROUND" in frame and b"BASELINE" not in frame, frame

@@ -70,7 +70,7 @@ priv fn verify_batch(mut s: Review, indices: Vec<u64>, mut io: Console) needs { 
         for i in indices { before.push(stamp(s.files[i].path)?) }
     }
     let .Some(ids) = read_batch(s, indices, mut io)? else {
-        s.notice = "Patch list changed. Press R to retry"
+        s.notice = "Patch list changed. Press r to retry"
         return
     }
     let marks: Vec<Mark> = []
@@ -82,7 +82,7 @@ priv fn verify_batch(mut s: Review, indices: Vec<u64>, mut io: Console) needs { 
     if s.comparison.worktree {
         for j in 0..indices.len() {
             if stamp(s.files[indices[j]].path)? != before[j] {
-                s.notice = "File changed during check. Press R to retry"
+                s.notice = "File changed during check. Press r to retry"
                 return
             }
         }

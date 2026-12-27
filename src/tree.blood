@@ -108,7 +108,7 @@ priv fn build_tree(files: Vec<File>, previous: Tree, file: u64 = 0, compact: boo
     }
     // Include folded children so browsing never shifts the diff sideways.
     for n in t.nodes {
-        if !n.joined { t.columns = std.num.max(t.columns, 5 + 2*n.depth + std.text.str_width(n.name)) }
+        if !n.joined { t.columns = std.num.max(t.columns, 6 + 2*n.depth + std.text.str_width(n.name)) }
     }
     let target = if file < t.leaves.len() { t.leaves[file] } else { 0 }
     if previous.selected < previous.visible.len() {
@@ -183,7 +183,7 @@ priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: 
         }
         put(mut g, x + 2, y, 1, status, color)
         put(mut g, x + 3, y, 1, " ", style)
-        let _ = put_path(mut g, x + 4, y, width - x - 5, n.name, style)
+        let _ = put_path(mut g, x + 4, y, width - x - 6, n.name, style)
     }
 }
 

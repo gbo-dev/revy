@@ -81,7 +81,7 @@ exec "$REAL_GIT" "$@"
         read_until(fd, b"All files viewed")
     with viewer() as fd:
         assert not log.exists()
-        os.write(fd, b"R")
+        os.write(fd, b"r")
         read_until(fd, b"24/24 viewed")
         assert log.read_text().splitlines() == ["batch"]
     with viewer() as fd:
@@ -97,7 +97,7 @@ exec "$REAL_GIT" "$@"
         assert b"21 viewed  3 changed  0 partial  1 unread" in report, report
         os.write(fd, b"F")
         read_until(fd, b"q quit")
-        os.write(fd, b"R")
+        os.write(fd, b"r")
         read_until(fd, b"21/25 viewed  3 changed  0 partial  1 unread")
         os.write(fd, b"O")
         read_until(fd, b"REVISED_3")
@@ -106,13 +106,13 @@ exec "$REAL_GIT" "$@"
         for action, expected in [("fail", b"Git failed"), ("stall", b"Reading Git"),
                                  ("race", b"File changed during check")]:
             gate.write_text(action)
-            os.write(fd, b"R")
+            os.write(fd, b"r")
             read_until(fd, expected)
             if action == "stall":
                 os.write(fd, b"\x1b")
                 read_until(fd, b"Git cancelled")
         gate.write_text("")
-        os.write(fd, b"R")
+        os.write(fd, b"r")
         read_until(fd, b"19/26 viewed  5 changed  0 partial  2 unread")
     print("Batch verification, changed paths, concurrent edits and recovery passed")
 
@@ -134,14 +134,14 @@ exec "$REAL_GIT" "$@"
         read_until(fd, b"Hunk v")
     log.write_text("")
     with viewer() as fd:
-        os.write(fd, b"R")
+        os.write(fd, b"r")
         read_until(fd, b"34/35 viewed  0 changed  1 partial")
         assert log.read_text().splitlines() == ["batch", "batch"]
     print("Multiple batches and partial marks passed")
     gate.write_text("large")
     log.write_text("")
     with viewer() as fd:
-        os.write(fd, b"R")
+        os.write(fd, b"r")
         read_until(fd, b"34/35 viewed  0 changed  1 partial")
         assert log.read_text().count("batch") == 4  # 32 too large, then 16 + 16 + 2.
     print("Oversized batch retry passed")
@@ -154,7 +154,7 @@ exec "$REAL_GIT" "$@"
         os.write(fd, b"v")
         read_until(fd, b"Viewe")
         os.write(fd, b"F")
-        assert b"No outstanding items" in read_until(fd, b"Esc close")
+        assert b"All files reviewed" in read_until(fd, b"Esc close")
         for action, expected in [("fail", b"Unavailable"), ("huge", b"1 oversized")]:
             gate.write_text(action)
             os.write(fd, b"F")

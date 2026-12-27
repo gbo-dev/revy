@@ -423,7 +423,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         return
     }
     if s.search.distance > 0 {
-        put(mut screen.grid, 0, h - 1, w, if s.search.scan != .Text { "Checking saved marks   Esc cancel" } else { "Searching   Esc cancel" }, accent)
+        footer(mut screen.grid, s, w, h-1, if s.search.scan != .Text { " Checking saved marks   Esc cancel" } else { " Searching   Esc cancel" })
         return
     }
     if !s.help && !s.notice.is_empty() {
@@ -489,15 +489,15 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         for cell in mut cells { cell = cell | dim }
     }
     let lines: Vec<str> = if !s.help_all { [
-        "Navigation", "j/k  scroll", "J/K  jump hunks", "Ctrl+j/k files", "f    find file", "/    search", "a    full file",
-        "Review", "Space mark & next", "v    toggle viewed", "O    next unviewed", "d    since viewed", "R    check marks", "q    quit"
+        "Navigation", "/    search", "J/K  jump changes", "Ctrl+j/k files", "f    find file", "n/N  next/previous", "a    full file",
+        "Review", "Space mark & next", "v    toggle viewed", "O    next unviewed", "d    since viewed", "r    refresh", "q    quit"
     ] } else { [
-        "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
+        "Navigation", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
         "Review", "d    since viewed", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
-        "r    refresh", "R    check marks", "F    final check", "q    quit",
+        "r    refresh & check", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",
         "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
         "[ ]  old/new", "=    split", "u    unified", "W    wrap", "T    theme"

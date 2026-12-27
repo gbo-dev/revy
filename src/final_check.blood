@@ -203,7 +203,7 @@ priv fn final_check(mut s: Review, mut io: Console) needs { std.sys.Host, std.os
     let scope = if s.comparison.worktree { "Working tree" } else if s.comparison.pr > 0 { "Local PR snapshot" }
                 else if s.comparison.stacked { "Current stack commit" } else { "Pinned history" }
     let target = if a.base.is_empty() { terminal.sanitize_visible(s.comparison.rev) } else { a.base.clone() }
-    let verdict = if a.incomplete { "Incomplete check" } else if a.issues.is_empty() { "No outstanding items" } else { "Needs attention" }
+    let verdict = if a.incomplete { "Incomplete check" } else if a.issues.is_empty() { "All files reviewed" } else { "Needs attention" }
     let rows: Vec<str> = [
         "$verdict   $time",
         "$scope  $target",

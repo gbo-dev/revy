@@ -280,7 +280,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         }
         if motion == 'r' || motion == 'R' {
             refresh(mut s, mut io)
-            if motion == 'R' && !io.cancelled && s.notice.is_empty() && !s.files.is_empty() {
+            if !io.cancelled && s.notice.is_empty() && !s.files.is_empty() {
                 s.search.scan = .AllMarks
                 s.search.distance = 1
             }

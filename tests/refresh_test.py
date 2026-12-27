@@ -352,8 +352,8 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"j")
         read_until(fd, b"LOWER_EDGE")
         os.write(fd, b"r")
-        frame = read_until(fd, b"q quit")
-        assert b"SECOND_VERSION" in frame and b"Changed" in frame
+        frame = read_until(fd, b"1 changed")
+        assert b"SECOND_VERSION" in frame
         file.write_text(base)
         read_until(fd, b"No longer in diff")
         os.write(fd, b"O")
@@ -452,18 +452,18 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"edited in transit")
         os.write(fd, b"a")
         read_until(fd, b"line 29")
-        os.write(fd, b"vR")
+        os.write(fd, b"vr")
         read_until(fd, b"2/2 viewed  0 changed")
         os.write(fd, b"F")
         report = read_until(fd, b"Esc close")
-        assert b"No outstanding items" in report and b"2 viewed" in report, report
+        assert b"All files reviewed" in report and b"2 viewed" in report, report
     with viewer(root) as fd:
         read_until(fd, b"q quit")
         (root / "b.go").write_text("unrelated rewrite\n")
         os.write(fd, b"\x0a")
         read_until(fd, b"Rename changed")
         os.write(fd, b"r")
-        read_until(fd, b"q quit")
+        read_until(fd, b" unread")
         (root / "b.go").write_text("".join(lines))
     git("add", ".")
     git("commit", "-qm", "move files")

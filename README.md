@@ -35,7 +35,7 @@ revy main...@   # Review the current branch from its merge base with main
 | `Enter` / `a` / `Esc` | Expand nearby lines / show the full file / collapse |
 | `m` / `Space` | Mark a hunk / file viewed and advance |
 | `o` / `O` | Jump to the next unreviewed hunk / file |
-| `R` / `F` | Recheck saved marks / run the final review check |
+| `r` / `F` | Recheck saved marks / run the final review check |
 | `?` / `q` | Show keys / quit |
 
 [Documentation](docs/README.md) · [Usage](docs/usage.md) · [Configuration](docs/configuration.md) · [Performance](docs/requirements.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
