@@ -367,7 +367,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         return
     }
     if s.search.distance > 0 {
-        put(mut screen.grid, 0, h - 1, w, if s.search.checking { "Checking saved marks   Esc cancel" } else { "Searching   Esc cancel" }, accent)
+        put(mut screen.grid, 0, h - 1, w, if s.search.scan != .Text { "Checking saved marks   Esc cancel" } else { "Searching   Esc cancel" }, accent)
         return
     }
     if !s.help && !s.notice.is_empty() {
@@ -405,7 +405,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "/    search", "n/N  next/previous",
         "Review", "Space mark & next", "o    outstanding", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
-        "r    refresh", "q    quit",
+        "r    refresh", "R    check marks", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",
         "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
         "[ ]  old/new", "=    split", "u    unified", "W    wrap", "T    theme"

@@ -1,0 +1,137 @@
+"""Check repeat reviews against marks produced by individual file reads."""
+
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
+import pty
+import shutil
+import struct
+import subprocess
+import tempfile
+import termios
+
+from perf import EXE, read_until
+
+
+@contextmanager
+def viewer():
+    fd, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 140, 0, 0))
+    proc = subprocess.Popen([EXE], cwd=root, env=env, stdin=slave, stdout=slave, stderr=slave)
+    try:
+        read_until(fd, b"q quit")
+        yield fd
+        os.write(fd, b"q")
+        read_until(fd, b"\x1b[?1049l")
+        assert proc.wait(timeout=3) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(fd)
+        os.close(slave)
+
+
+with tempfile.TemporaryDirectory() as directory:
+    home = Path(directory)
+    root = home / "repo"
+    root.mkdir()
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        *args], cwd=root, check=True)
+
+    git("init", "-q")
+    files = [root / f"file-{i:02}" for i in range(21)]
+    files += [root / "tabs\tand\nlines", root / "space [a]", root / "東京"]
+    for file in files:
+        file.write_text("before\n" + "context\n" * 20 + "tail\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    for file in files:
+        file.write_text("after\n" + "context\n" * 20 + "end\n")
+    files[4].write_bytes(b"binary\x00content")
+    files[6].unlink()
+    log = home / "batches"
+    gate = home / "gate"
+    wrapper = home / "git"
+    wrapper.write_text("""#!/bin/sh
+for arg do
+    if test "$arg" = --patch; then
+        echo batch >> "$LOG"
+        case "$(cat "$GATE")" in
+            stall) sleep 15 ;;
+            large) echo ok > "$GATE"; head -c 8500000 /dev/zero; exit 0 ;;
+            fail) exit 2 ;;
+            race) "$REAL_GIT" "$@" || exit 2; echo edit >> file-08; exit 0 ;;
+        esac
+        break
+    fi
+done
+exec "$REAL_GIT" "$@"
+""")
+    wrapper.chmod(0o700)
+    gate.touch()
+    env = dict(os.environ, XDG_STATE_HOME=str(home / "state"), TERM="xterm-256color",
+               XDG_CONFIG_HOME=str(home / "config"), PATH=f"{home}:{os.environ['PATH']}",
+               LOG=str(log), GATE=str(gate), REAL_GIT=shutil.which("git"))
+    with viewer() as fd:
+        os.write(fd, b" " * 24)
+        read_until(fd, b"All files viewed")
+    with viewer() as fd:
+        assert not log.exists()
+        os.write(fd, b"R")
+        read_until(fd, b"24/24 viewed")
+        assert log.read_text().splitlines() == ["batch"]
+    for i in [3, 10, 19]:
+        files[i].write_text(f"REVISED_{i}\n")
+    (root / "addition").write_text("new file\n")
+    with viewer() as fd:
+        os.write(fd, b"R")
+        read_until(fd, b"21/25 viewed  3 changed  0 partial  1 unread")
+        os.write(fd, b"o")
+        read_until(fd, b"REVISED_3")
+    files[11].rename(root / "renamed")
+    with viewer() as fd:
+        for action, expected in [("fail", b"Git failed"), ("stall", b"Reading Git"),
+                                 ("race", b"File changed during check")]:
+            gate.write_text(action)
+            os.write(fd, b"R")
+            read_until(fd, expected)
+            if action == "stall":
+                os.write(fd, b"\x1b")
+                read_until(fd, b"Git cancelled")
+        gate.write_text("")
+        os.write(fd, b"R")
+        read_until(fd, b"19/26 viewed  5 changed  0 partial  2 unread")
+    print("Batch verification, changed paths, concurrent edits and recovery passed")
+
+    # More than one batch. Keep a partial mark on the second file.
+    git("add", "-A")
+    git("commit", "-qm", "reset fixture")
+    many = [root / f"many-{i:02}" for i in range(35)]
+    for file in many:
+        file.write_text("before\n" + "middle\n" * 20 + "tail\n")
+    git("add", ".")
+    git("commit", "-qm", "multiple batches")
+    for file in many:
+        file.write_text("after\n" + "middle\n" * 20 + "end\n")
+    with viewer() as fd:
+        os.write(fd, b" " * 35)
+        read_until(fd, b"All files viewed")
+    with viewer() as fd:
+        os.write(fd, b"\x0am")
+        read_until(fd, b"Hunk v")
+    log.write_text("")
+    with viewer() as fd:
+        os.write(fd, b"R")
+        read_until(fd, b"34/35 viewed  0 changed  1 partial")
+        assert log.read_text().splitlines() == ["batch", "batch"]
+    print("Multiple batches and partial marks passed")
+    gate.write_text("large")
+    log.write_text("")
+    with viewer() as fd:
+        os.write(fd, b"R")
+        read_until(fd, b"34/35 viewed  0 changed  1 partial")
+        assert log.read_text().count("batch") == 4  # 32 too large, then 16 + 16 + 2.
+    print("Oversized batch retry passed")

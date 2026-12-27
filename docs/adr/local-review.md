@@ -1,6 +1,6 @@
 # Local review pipeline
 
-Use Git to list changes and generate one patch at a time. This keeps Git semantics and avoids linking a second Git implementation. Each Git read owns a process group so cancellation stops helpers too. Check for input while draining output and waiting for exit. Publish a patch only after a successful read so cancellation cannot pair a new filename with the previous diff.
+Use Git to list changes and generate the patch for the active file. This keeps Git semantics and avoids linking a second Git implementation. Each Git read owns a process group so cancellation stops helpers too. Check for input while draining output and waiting for exit. Publish a patch only after a successful read so cancellation cannot pair a new filename with the previous diff.
 
 Project each hunk into rows carrying old and new source coordinates. Keep the terminal and editor separate from patch parsing. Editor handoff releases the terminal and restores the review by path and source line. Highlighting consumes sanitized source and has a fixed budget per patch.
 
@@ -8,7 +8,7 @@ Keep this implementation while it meets the [requirements](../requirements.md). 
 
 ## Repository and service boundaries
 
-Git owns object storage, revision resolution, worktree discovery and diff generation. Use machine-readable CLI output and literal paths. Avoid reading Git's private files. If Git startup dominates profiling, batch reads through a persistent `git cat-file` process before adding a library.
+Git owns object storage, revision resolution, worktree discovery and diff generation. Use machine-readable CLI output and literal paths. Avoid reading Git's private files. For saved marks, combine literal tracked paths with `--raw -z --patch --full-index`. Match the NUL-delimited path records to patch sections in Git output order. Hash the exact patch bytes used by individual reads without projecting or highlighting the batch. Reject missing, extra or duplicate sections. Check worktree metadata before and after the batch and publish its marks together. This detects edits during a read without claiming an atomic snapshot of the whole review.
 
 Keep credentials and TLS outside the viewer. Use authenticated provider clients for future remote adapters. Revisit this boundary before introducing any direct networking. Blood's [security policy](https://github.com/anomalyco/blood/blob/dev/.github/SECURITY.md) documents the current limitations.
 

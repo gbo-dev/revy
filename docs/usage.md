@@ -49,6 +49,7 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
+| R | Refresh and verify all saved marks in the comparison |
 | e | Open the working-tree file in an external editor |
 | q | Quit |
 
@@ -74,7 +75,7 @@ Adjust the [pane widths and compact folders](configuration.md) in the optional u
 
 Press `1` to focus the file tree. Move with `j` and `k` to preview a file or highlight a directory. Enter folds or opens a directory and `-` toggles the entire tree. Folding leaves the current patch open. File jumps and picker results reveal their parent folders. The tree keeps folds across refreshes and shows Git status alongside viewed marks. Press `2` to return to the diff.
 
-Revy asks Git for one patch at a time. The file list needs at least 100 columns and enough room for both panes. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines. The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span. Long lines clip at pane boundaries. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
+Opening a file asks Git for just that patch. The file list needs at least 100 columns and enough room for both panes. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines. The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span. Long lines clip at pane boundaries. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
 
 The dim `╱` pattern marks the missing side of an addition or deletion.
 
@@ -100,7 +101,11 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
-The footer counts only verified whole files. Space and `o` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks them one at a time until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
+The footer counts only verified whole files. Space and `o` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks batches until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
+
+After another editing pass, press `R` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `o` to visit outstanding work. New paths start unread. A path that left the comparison no longer contributes to the count.
+
+Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `R` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup and `r` still load only the active patch.
 
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 

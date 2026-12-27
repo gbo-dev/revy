@@ -48,6 +48,7 @@ install: build
 # Check viewed state, XDG fallback and change detection in a disposable repository.
 viewed-test: build
     python3 -B viewed_test.py
+    python3 -B revalidate_test.py
 
 # Exercise Git revisions, manual refresh and native filesystem notifications.
 refresh-test: build

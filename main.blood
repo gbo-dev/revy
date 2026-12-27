@@ -203,7 +203,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
     if io.quit { return .Quit }
     if io.at < io.keys.len() { io.screen.dirty = true }
     if io.at == io.keys.len() && s.search.distance > 0 && io.screen.esc_due == 0 {
-        if s.search.checking { check_pending(mut s, mut io) }
+        if s.search.scan != .Text { check_pending(mut s, mut io); io.last = Frame {} }
         else { scan_next(mut s, mut io) }
         if s.search.distance == 0 { io.last = Frame {} }
         return .Again
@@ -230,7 +230,15 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
         }
         if motion == 'q' { return .Quit }
-        if motion == 'r' { refresh(mut s, mut io); io.last = Frame {}; continue }
+        if motion == 'r' || motion == 'R' {
+            refresh(mut s, mut io)
+            if motion == 'R' && !io.cancelled && s.notice.is_empty() && !s.files.is_empty() {
+                s.search.scan = .AllMarks
+                s.search.distance = 1
+            }
+            io.last = Frame {}
+            continue
+        }
         if s.comparison.stacked && (motion == NEXT_FILE || motion == PREV_FILE) &&
             code != 'j' && code != 'k' && code != terminal.KEY_ENTER {
             step_commit(mut s, motion == NEXT_FILE, mut io)
@@ -350,7 +358,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             let target = outstanding(s)
             if target != std.u64.MAX { open_file(mut s, target, mut io) }
             else {
-                s.search.checking = true
+                s.search.scan = .Outstanding
                 s.search.distance = 1
                 check_pending(mut s, mut io)
             }

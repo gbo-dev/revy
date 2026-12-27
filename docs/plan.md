@@ -54,13 +54,9 @@ Later, try optional expected paths such as `revy --expect 'src/auth/**' --expect
 
 ## 2. Repeat review
 
-### Revalidate saved progress
+### Assess background checks
 
-The outstanding queue checks pending marks sequentially once known work is exhausted. A large review can still require a Git process per file.
-
-Keep the first frame lazy. Prototype an explicit, cancellable check of saved marks first. Consider bounded idle work only if it improves the experience without periodic Git polling. Prioritize foreground input, discard results from older comparisons and leave cancelled or failed checks visibly unresolved.
-
-Test the 24-file example above. The reviewer should find the three changed files and one addition without reopening the other 21. Also exercise removals, renames, partially read patches and a second edit during verification.
+Consider bounded idle verification only if the explicit check leaves too much waiting in real reviews. Preserve lazy startup and foreground responsiveness. Avoid periodic Git polling.
 
 ### Keep the displayed version stable
 
