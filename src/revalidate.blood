@@ -34,9 +34,14 @@ priv fn batch_ids(files: Vec<File>, indices: Vec<u64>, data: str, inspect: bool 
     .Some(move ids)
 }
 
+// Pair selection must match the individual read, even with duplicate blobs.
+priv fn read_alone(file: File) -> bool {
+    file.fresh || !file.previous.is_empty()
+}
+
 priv fn read_batch(s: Review, indices: Vec<u64>, mut io: Console, inspect: bool = false) -> Option<Vec<Proof>> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let first = s.files[indices[0]]
-    if first.fresh {
+    if read_alone(first) {
         let patch = patch_for(first, s.comparison, mut io, false, true)?
         return .Some([proof(patch, inspect)])
     }
@@ -93,11 +98,11 @@ priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, s
     while d < s.files.len() && indices.len() < s.search.batch_size {
         let i = (s.file + d) % s.files.len()
         if s.files[i].mark == .Pending {
-            if s.files[i].fresh && !indices.is_empty() { break }
+            if read_alone(s.files[i]) && !indices.is_empty() { break }
             indices.push(i)
         }
         d += 1
-        if !indices.is_empty() && s.files[i].fresh { break }
+        if !indices.is_empty() && read_alone(s.files[i]) { break }
     }
     if !indices.is_empty() {
         verify_batch(mut s, indices, mut io) catch {

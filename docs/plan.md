@@ -37,9 +37,7 @@ Protect the [performance budgets](requirements.md) throughout. Prioritize progre
 
 ### Make scope easy to inspect
 
-Explore bounded rename detection so moves are easier to distinguish from rewrites.
-
-Later, try optional expected paths such as `revy --expect 'src/auth/**' --expect 'tests/auth/**'`. Surface files outside that scope and keep them visible. Avoid automatic risk scores or approval based on a path.
+Try optional expected paths such as `revy --expect 'src/auth/**' --expect 'tests/auth/**'`. Surface files outside that scope and keep them visible. Avoid automatic risk scores or approval based on a path.
 
 ## 2. Repeat review
 
@@ -81,7 +79,7 @@ Preserve the [local review pipeline](adr/local-review.md). Keep literal Git path
 
 ## Limitations
 
-Patch parsing and syntax highlighting run on the UI thread. Long lines clip unless wrapping is enabled, renames appear as removal and addition, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
+Patch parsing and syntax highlighting run on the UI thread. Long lines clip unless wrapping is enabled, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
 
 ## Formal verification after the core features settle
 

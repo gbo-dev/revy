@@ -50,7 +50,7 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
     .Some(move c)
 }
 
-priv fn diff_args(c: Comparison) -> Vec<str> {
+priv fn diff_args(c: Comparison, renames: bool = false) -> Vec<str> {
     let args: Vec<str> = ["--literal-pathspecs"]
     if c.show {
         args.push("show")
@@ -60,7 +60,10 @@ priv fn diff_args(c: Comparison) -> Vec<str> {
     args.push("--no-ext-diff")
     args.push("--no-textconv")
     args.push("--no-color")
-    args.push("--no-renames")
+    if renames {
+        args.push("--find-renames=50%")
+        args.push("-l200")
+    } else { args.push("--no-renames") }
     args.push("--relative")
     args
 }

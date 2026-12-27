@@ -427,6 +427,7 @@ priv fn open_file(mut s: Review, file: u64, mut io: Console) needs { std.sys.Pro
     let before = s.file
     s.file = file
     load(mut s, mut io) catch {
+        std.sys.IoError { path: "rename changed", .. } => { s.file = before; s.notice = "Rename changed. Press r to refresh" },
         std.sys.IoError { .. } => { s.file = before; s.notice = "Cannot open file" },
         std.sys.Nonzero { .. } => { s.file = before; s.notice = "Git failed to load file" }
     }

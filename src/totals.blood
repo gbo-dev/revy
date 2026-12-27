@@ -6,23 +6,41 @@ priv struct Totals { added: u64 = 0, removed: u64 = 0, partial: bool = false }
 // --raw --numstat -z emits all metadata/path pairs before the statistics.
 // A path can contain tabs or newlines, so consume only the two count fields.
 priv fn tracked_files(mut files: Vec<File>, data: str, mut totals: Totals) {
-    let status = ""
+    let fields = data.split("\x00")
+    let at: u64 = 0
     let index = files.len()
-    for field in data.split("\x00") {
+    while at < fields.len() {
+        let field = fields[at]
+        at += 1
         if field.is_empty() { continue }
-        if !status.is_empty() {
-            files.push(File { path: field.clone(), label: terminal.sanitize_visible(field), fresh: false, status: status.clone() })
-            status = ""
-        } else if field.starts_with(":") {
-            status = field[field.len()-1..].clone()
+        if field.starts_with(":") {
+            let rename = field.contains(" R")
+            let status = if rename { "R" } else { field[field.len()-1..].clone() }
+            if at >= fields.len() || (rename && at+1 >= fields.len()) { totals.partial = true; break }
+            let previous = if rename { fields[at].clone() } else { "" }
+            if rename { at += 1 }
+            let path = fields[at]
+            at += 1
+            let label = if rename { "${terminal.sanitize_visible(previous)} → ${terminal.sanitize_visible(path)}" }
+                        else { terminal.sanitize_visible(path) }
+            files.push(File { path: path.clone(), label: move label, previous: move previous, fresh: false, status: move status })
         } else {
             let first = field.find("\t") ?? field.len()
             if first == field.len() { continue }
             let rest = field[first+1..]
             let second = rest.find("\t") ?? rest.len()
-            if second == rest.len() || index >= files.len() || files[index].path != rest[second+1..] {
+            if second == rest.len() || index >= files.len() { totals.partial = true; break }
+            let name = rest[second+1..]
+            if name.is_empty() {
+                // A rename's numstat record ends in a tab and two NUL-delimited paths.
+                if at+1 >= fields.len() || fields[at] != files[index].previous || fields[at+1] != files[index].path {
+                    totals.partial = true
+                    break
+                }
+                at += 2
+            } else if name != files[index].path || !files[index].previous.is_empty() {
                 totals.partial = true
-                continue
+                break
             }
             let plus = field[0..first]
             let minus = rest[0..second]
@@ -72,4 +90,15 @@ test "raw statistics preserve tabs and binary names" {
     assert files.len() == 2 && files[0].path == "a\tb" && files[1].status == "D"
     assert totals.added == 4 && totals.removed == 3 && !totals.partial
     assert files[0].lines.added == 4 && files[0].lines.removed == 3 && files[1].binary
+}
+
+test "rename records consume both literal paths and only count edited lines" {
+    let files: Vec<File> = []
+    let totals = Totals {}
+    let paths = ":old\tname\x00:new\nname\x00"
+    tracked_files(mut files, ":a R075\x00${paths}:b M\x00other\x002\t1\t\x00${paths}3\t0\tother\x00", mut totals)
+    assert files.len() == 2 && files[0].previous == ":old\tname" && files[0].path == ":new\nname"
+    assert files[0].status == "R" && !files[0].label.contains("\n")
+    assert !totals.partial && totals.added == 5 && totals.removed == 1
+    assert files[0].lines.added == 2 && files[1].lines.added == 3
 }

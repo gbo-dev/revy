@@ -12,6 +12,12 @@ Git owns object storage, revision resolution, worktree discovery and diff genera
 
 Keep credentials and TLS outside the viewer. Use authenticated provider clients for future remote adapters. Revisit this boundary before introducing any direct networking. Blood's [security policy](https://github.com/anomalyco/blood/blob/dev/.github/SECURITY.md) documents the current limitations.
 
+## Rename detection
+
+Enable Git rename detection for the inventory with `--find-renames=50% -l200`. Read both NUL-delimited paths from the raw and numstat records. Preserve the destination as the file identity for navigation, editor handoff and state lookup.
+
+Read each rename separately with both literal paths. Validate the raw path pair before accepting the patch, including during context expansion and verification. This avoids changing pairings when the batch contains duplicate content. For a pure move Git can omit the patch index line, so include the full raw metadata in the fingerprint to distinguish changes in object identity and mode. Keep rename detection off for ordinary reads and batches so Git cannot regroup unmatched additions and deletions.
+
 ## Local progress
 
 Use the [XDG state directory](https://specifications.freedesktop.org/basedir/latest/) on both supported platforms. Each mark is an atomically replaced file keyed by working directory and relative path. Store a BLAKE3 fingerprint of Git's full-index patch, never the source text. This is a local cache comparison with no authentication or security role. Check marks when patches load to preserve lazy loading. A change to Git's patch formatting may require reviewing a file again.

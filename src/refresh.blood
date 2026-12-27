@@ -21,6 +21,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         next.file = std.num.min(s.file, next.files.len() - 1)
         for i in 0..next.files.len() {
             if next.files[i].path == s.files[s.file].path { next.file = i; break }
+            if next.files[i].previous == s.files[s.file].path { next.file = i }
         }
     }
     // Read the branch alongside the patch, once per refresh.
@@ -42,7 +43,8 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         load(mut next, mut io)?
     }
     next.tree = build_tree(next.files, s.tree, next.file, s.comparison.layout.compact_folders)
-    if s.files.is_empty() || next.files[next.file].path != s.files[s.file].path { return next }
+    if s.files.is_empty() || (next.files[next.file].path != s.files[s.file].path &&
+        next.files[next.file].previous != s.files[s.file].path) { return next }
 
     let current = s.rows[s.cursor]
     if s.cursor < next.rows.len() && next.rows[s.cursor].old_line == current.old_line

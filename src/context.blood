@@ -84,6 +84,7 @@ priv fn change_context(mut s: Review, mut io: Console, key: u32) needs { std.sys
         if collapse { return }
         if s.hunks == 0 || s.identity.is_empty() { s.notice = "No text context available"; return }
         let patch = patch_for(s.files[s.file], s.comparison, mut io, true) catch {
+            std.sys.IoError { path: "rename changed", .. } => { s.notice = "Rename changed. Press r to refresh"; return },
             std.sys.IoError { .. } => { s.notice = "Cannot read context (8 MiB limit)"; return },
             std.sys.Nonzero { .. } => { s.notice = "Git failed to load context"; return }
         }

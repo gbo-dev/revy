@@ -4,6 +4,7 @@ priv struct File {
     path: str
     label: str
     fresh: bool
+    previous: str = ""
     status: str = "M"
     mark: Mark = .Unread
     lines: Totals = Totals { partial: true }
@@ -129,7 +130,8 @@ priv fn project(patch: str) -> Vec<Row> {
             new += 1
             pair = rows.len()
             deleting = false
-        } else if body || raw.starts_with("Binary ") || raw.contains(" mode ") {
+        } else if body || raw.starts_with("Binary ") || raw.starts_with("old mode ") || raw.starts_with("new mode ")
+            || raw.starts_with("new file mode ") || raw.starts_with("deleted file mode ") {
             rows.push(Row { left: move line, marker: true })
             pair = rows.len()
             deleting = false
@@ -137,7 +139,10 @@ priv fn project(patch: str) -> Vec<Row> {
     }
     if block != std.u64.MAX { align_block(mut rows, block, mut budget) }
     mark_moves(mut rows)
-    if rows.is_empty() { rows.push(Row { left: "No patch available", marker: true }) }
+    if rows.is_empty() {
+        let message = if patch.contains("\nrename from ") { "Renamed without content changes" } else { "No patch available" }
+        rows.push(Row { left: message, marker: true })
+    }
     rows
 }
 

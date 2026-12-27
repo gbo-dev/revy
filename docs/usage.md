@@ -76,9 +76,17 @@ Press `s` to see which parts of the project changed. Each path appears once unde
 - Press Enter to browse the group, then Enter on a file to open its diff. At 108 columns or wider the selected group’s files also appear beside the summary.
 - Esc returns to the groups, then closes the overview. Press `s` at either level to return directly to the patch.
 
-The summary shows file counts, new and deleted files, verified viewed counts and line totals as space allows. The file list shows Git status, review marks and per-file line counts. A tilde marks incomplete counts. Binary files contribute no lines. Renames appear as a deletion and an addition.
+The summary shows file counts, new and deleted files, verified viewed counts and line totals as space allows. The file list shows Git status, review marks and per-file line counts. A tilde marks incomplete counts. Binary files contribute no lines.
 
 Browsing uses the inventory from the latest refresh without reading patches. In watch mode the overview excludes a held path that left the comparison. Live updates resume when you close the overview.
+
+## Renames
+
+Revy marks a detected rename with `R` and shows `old path → new path` in the footer and scope file list. The tree and scope group use the destination. Search for either name with `f`. Copying a path and opening the editor use the destination.
+
+A pure move counts as one file with no added or removed lines. A move with edits shows the original and new versions side by side or in unified view. Review marks belong to the exact move and patch. A reviewed deletion or addition does not automatically acknowledge a rename.
+
+Revy uses Git’s 50% similarity threshold and limits the exhaustive matching step with `-l200`. Git can still pair exact moves in large changes. Major rewrites and unmatched moves appear as separate deletions and additions. A new path that is still untracked appears separately until added to Git. Press `r` after staging changes to refresh the comparison.
 
 ## Context
 
@@ -150,7 +158,7 @@ The footer counts only verified whole files. Space and `O` prioritize known chan
 
 After another editing pass, press `R` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `O` to visit outstanding work. New paths start unread. A path that left the comparison no longer contributes to the count.
 
-Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `R` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup and `r` still load only the active patch.
+Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks renames and untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `R` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup and `r` still load only the active patch.
 
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 

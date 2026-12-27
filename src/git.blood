@@ -57,7 +57,7 @@ priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool, bo
 
 priv fn list_files(c: Comparison, mut io: Console, mut totals: Totals) -> Vec<File> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let tracked = std.sys.command(io.git)
-    tracked.args = diff_args(c)
+    tracked.args = diff_args(c, true)
     tracked.args.push("--raw")
     tracked.args.push("--numstat")
     tracked.args.push("-z")
@@ -95,7 +95,11 @@ priv fn add_files(mut files: Vec<File>, names: str, fresh: bool) {
 }
 
 priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bool = false, bounded: bool = false) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let args = diff_args(comparison)
+    let renamed = !f.previous.is_empty()
+    let args = diff_args(comparison, renamed)
+    if renamed {
+        for arg in ["--raw", "-z", "--no-abbrev", "--patch"] { args.push(arg.clone()) }
+    }
     args.push("--full-index")
     if expanded { args.push("--unified=2147483647") }
     if f.fresh {
@@ -106,10 +110,32 @@ priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bo
         args.push(comparison.rev.clone())
         args.push("--")
     }
+    if renamed { args.push(f.previous.clone()) }
     args.push(f.path.clone())
     let cmd = std.sys.command(io.git)
     cmd.args = move args
-    finish_git(start_git(cmd)?, mut io, f.fresh, expanded || bounded)?
+    let data = finish_git(start_git(cmd)?, mut io, f.fresh, expanded || bounded)?
+    if !renamed { return data }
+    let .Some(patch) = rename_patch(f, data) else { fail std.sys.io_of(std.os.EINVAL, "rename changed") }
+    patch
+}
+
+// A stale pair can become two independent patches. Validate Git's literal
+// paths before projecting rows or acknowledging either file.
+priv fn rename_patch(f: File, data: str) -> Option<str> {
+    let end = data.find("\x00") ?? data.len()
+    if end == data.len() { return .None }
+    let meta = data[0..end]
+    let paths = "\x00${f.previous}\x00${f.path}\x00\x00"
+    if !meta.contains(" R") || !data[end..].starts_with(paths) { return .None }
+    let patch = data[end+paths.len()..]
+    if !patch.starts_with("diff --git ") || patch.contains("\ndiff --git ") { return .None }
+    // Git omits the index line on pure moves. Retain the full raw object
+    // IDs and modes so equal paths with different content cannot share marks.
+    if meta.ends_with(" R100") && !patch.contains("\nindex ") {
+        return .Some("$patch$meta\n")
+    }
+    .Some(patch.clone())
 }
 
 // Apple's /usr/bin/git repeats toolchain discovery for each invocation.
@@ -132,4 +158,16 @@ priv fn git_program(mut io: Console) -> str needs { std.sys.Host, std.os.Libc, s
     let path = result.trim()
     if !path.starts_with("/") || !path.ends_with("/git") { return "git" }
     std.sys.which(path, .BinaryOnly) ?? "git"
+}
+
+test "pure moves bind marks to content and reject stale or ambiguous pairs" {
+    let file = File { previous: "a", path: "b", label: "a → b", fresh: false, status: "R" }
+    let body = "diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n"
+    let paths = " R100\x00a\x00b\x00\x00"
+    let .Some(first) = rename_patch(file, ":100644 100644 aaa aaa$paths$body") else { assert false; return }
+    let .Some(second) = rename_patch(file, ":100644 100644 bbb bbb$paths$body") else { assert false; return }
+    assert fingerprint(first) != fingerprint(second) && patch_kind(first) == "Rename"
+    assert rename_patch(file, ":a R100\x00z\x00b\x00\x00$body").is_none()
+    assert rename_patch(file, ":a D\x00a\x00:b A\x00b\x00\x00$body").is_none()
+    assert rename_patch(file, ":a$paths$body$body").is_none()
 }

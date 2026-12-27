@@ -407,3 +407,81 @@ with tempfile.TemporaryDirectory() as directory:
             os.write(fd, b"\x1b")
             read_until(fd, b"ADDED_TEST")
     print("Scope groups, partial totals and file jumps passed")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    (root / "old.go").write_text("package demo\n")
+    lines = [f"// line {i}\n" for i in range(30)]
+    (root / "other.go").write_text("".join(lines))
+    git("add", ".")
+    git("commit", "-qm", "before moves")
+    git("mv", "old.go", "a.go")
+    git("mv", "other.go", "b.go")
+    lines[14] = "// edited in transit\n"
+    (root / "b.go").write_text("".join(lines))
+    with viewer(root) as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"Renamed without content changes" in frame and "old.go → a.go".encode() in frame, frame
+        os.write(fd, b"s")
+        report = read_until(fd, b"Esc close")
+        assert b"Scope  2 files  +1 -1  2 renamed" in report and b"other.go" in report, report
+        os.write(fd, b"s ")
+        read_until(fd, b"edited in transit")
+        os.write(fd, b"a")
+        read_until(fd, b"line 29")
+        os.write(fd, b"vR")
+        read_until(fd, b"2/2 viewed  0 changed")
+        os.write(fd, b"F")
+        report = read_until(fd, b"Esc close")
+        assert b"No outstanding items" in report and b"2 viewed" in report, report
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        (root / "b.go").write_text("unrelated rewrite\n")
+        os.write(fd, b"\x0a")
+        read_until(fd, b"Rename changed")
+        os.write(fd, b"r")
+        read_until(fd, b"q quit")
+        (root / "b.go").write_text("".join(lines))
+    git("add", ".")
+    git("commit", "-qm", "move files")
+    for args in [("show",), ("HEAD~1..HEAD",)]:
+        with viewer(root, *args) as fd:
+            frame = read_until(fd, b"q quit")
+            assert b"Renamed without content changes" in frame and b"Viewed" in frame, frame
+            os.write(fd, b"\x0a")
+            read_until(fd, b"edited in transit")
+    print("Exact and edited renames, scope, context, verification and history passed")
+    lines[14] = "// next edit\n"
+    (root / "b.go").write_text("".join(lines))
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        (root / "a.go").write_text("package distractor\n")
+        git("mv", "b.go", "z.go")
+        os.write(fd, b"r")
+        read_until(fd, "→ z.go".encode())
+    print("Refresh follows a staged rename and rejects stale pairs")
+
+# Above the exhaustive matching limit, keep exact moves and every unmatched path.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    for i in range(202):
+        (root / f"before-{i}").write_text(f"stable content for file {i}\nold\n")
+    git("add", ".")
+    git("commit", "-qm", "large inventory")
+    for i in range(202):
+        source = root / f"before-{i}"
+        target = root / f"after-{i}"
+        source.rename(target)
+        if i:
+            target.write_text(f"stable content for file {i}\nnew\n")
+    git("add", "-A")
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"s")
+        report = read_until(fd, b"Esc close")
+        assert b"Scope  403 files  +402 -402  1 renamed" in report, report
+    print("Large inventories retain exact moves and unmatched paths")

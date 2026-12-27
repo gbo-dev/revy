@@ -49,6 +49,7 @@ priv fn patch_kind(patch: str) -> str {
     if body { return "Text" }
     if mode { return "Mode only" }
     if empty { return "Empty file" }
+    if patch.contains("\nrename from ") && patch.contains("\nrename to ") { return "Rename" }
     "Unavailable"
 }
 
@@ -97,7 +98,7 @@ priv fn record_patch(mut a: Audit, s: Review, file: File, p: Proof) needs { std.
     if p.kind == "Binary" { a.binary += 1; extra = "Binary  " }
     else if p.kind == "Mode only" { a.modes += 1; extra = "Mode only  " }
     else if p.kind == "Empty file" { a.empty += 1; extra = "Empty file  " }
-    else if p.kind != "Text" {
+    else if p.kind != "Text" && p.kind != "Rename" {
         a.unverified += 1
         if p.kind == "Truncated" { a.truncated += 1 }
         a.issues.push("${p.kind}  ${file.label}")
@@ -128,9 +129,9 @@ priv fn audit_files(mut a: Audit, s: Review, fresh: Review, mut io: Console) nee
         if interrupted(mut io) { return }
         let indices: Vec<u64> = []
         for i in start..std.num.min(start+size, fresh.files.len()) {
-            if fresh.files[i].fresh && i != start { break }
+            if read_alone(fresh.files[i]) && i != start { break }
             indices.push(i)
-            if fresh.files[i].fresh { break }
+            if read_alone(fresh.files[i]) { break }
         }
         let reason = "Unavailable"
         let result: Option<Vec<Proof>> = read_batch(fresh, indices, mut io, true) catch {
@@ -181,7 +182,7 @@ priv fn audit(mut a: Audit, s: Review, mut io: Console) needs { std.sys.Host, st
         if end.len() != fresh.files.len() { a.issues.push("File list changed during check") }
         for i in 0..fresh.files.len() {
             let f = fresh.files[i]
-            if i >= end.len() || end[i].path != f.path || end[i].status != f.status || end[i].fresh != f.fresh ||
+            if i >= end.len() || end[i].path != f.path || end[i].previous != f.previous || end[i].status != f.status || end[i].fresh != f.fresh ||
                stamp(f.path)? != stamps[i] {
                 a.issues.push("Unstable during check  ${f.label}")
             }

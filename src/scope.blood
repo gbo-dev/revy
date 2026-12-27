@@ -12,6 +12,7 @@ priv struct Group {
 priv struct Scope {
     groups: Vec<Group> = []
     count: u64 = 0
+    renamed: u64 = 0
     group: u64 = 0
     item: u64 = 0
     browsing: bool = false
@@ -74,6 +75,7 @@ priv fn build_scope(files: Vec<File>) -> Scope {
             if group.name != kind { continue }
             group.files.push(i)
             scope.count += 1
+            if f.status == "R" { scope.renamed += 1 }
             if f.status == "A" { group.created += 1 }
             if f.status == "D" { group.deleted += 1 }
             if f.mark == .Viewed { group.viewed += 1 }
@@ -181,7 +183,8 @@ priv fn draw_scope(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
     let scope = s.search.scope
     let split: u64 = if w >= 108 { 62 } else { 0 }
     let partial = if s.totals.partial { "  ~ incomplete line counts" } else { "" }
-    let title = "Scope  ${file_count(scope.count)}  ${scope_lines(s.totals)}$partial"
+    let moves = if scope.renamed > 0 { "  ${scope.renamed} renamed" } else { "" }
+    let title = "Scope  ${file_count(scope.count)}  ${scope_lines(s.totals)}$moves$partial"
     put(mut g, 1, 0, w-1, title, pen(6, terminal.ATTR_BOLD))
     if scope.count == 0 { put(mut g, 1, 1, w-1, "No current changes", plain(8)) }
     else if h == 3 {
