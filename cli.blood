@@ -1,6 +1,6 @@
 namespace revy
 
-priv const HELP: str = "Usage: revy [--watch] [--borders] [REV | A..B | A...B]\n       revy [--borders] show [REV]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
+priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [REV | A..B | A...B]\n       revy [--borders] [--wrap] show [REV]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
 
 priv struct Comparison {
     rev: str = "HEAD"
@@ -17,6 +17,7 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
         if arg == "--scroll-pane" { continue }
         if arg == "--no-borders" { c.layout.borders = false; continue }
         if arg == "--borders" { c.layout.borders = true; continue }
+        if arg == "--wrap" { c.layout.wrap = true; continue }
         if arg == "--watch" { c.live = true; continue }
         if arg == "show" && !given && !c.show { c.show = true; continue }
         if given || arg.is_empty() || arg.starts_with("-") { return .None }

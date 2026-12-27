@@ -40,6 +40,7 @@ priv struct Review {
     focus: bool = false
     sidebar_active: bool = false
     panel: u32 = '='
+    wrap: Wrap = Wrap {}
     horizontal: u64 = 0
     help: bool = false
     notice: str = ""
@@ -151,6 +152,7 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
         last = std.num.max(last, std.num.max(row.old_line, row.new_line))
     }
     s.gutter = std.num.max(3, "$last".len())
+    s.wrap = Wrap {}
     s.horizontal = 0
     s.top = 0
     s.cursor = 0

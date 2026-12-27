@@ -34,7 +34,7 @@ priv fn shared_edges(a: str, b: str) -> Edges {
 }
 
 priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
-             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0) {
+             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0, fragment_start: u64 = 1) {
     if text.is_empty() {
         let area = ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), 1)
         let placeholder = plain(0)
@@ -64,14 +64,14 @@ priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
         put(mut g, x + gutter, y, 1, " ", number)
     }
     // Git's prefix is retained for parsing, search and token byte offsets.
-    let from: u64 = 1
+    let from = fragment_start
     let skipped: u64 = 0
     while skipped < scroll && from < text.len() {
         let end = std.text.cluster_bounded(text, from, text.len()).end
         skipped += ui.tokens.str_width_range_with(text, from, end, g.width_method, 4)
         from = end
     }
-    if from == text.len() { return }
+    if from >= text.len() { return }
     put(mut g, x + inset, y, width - inset, text[from..], ink)
     paint(mut g, x + inset, y, width - inset, text, tokens, colors, ink.bg, from)
     if words.count > 0 { emphasize(mut g, x + inset, y, width - inset, text, from, words, color) }
@@ -185,13 +185,37 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let mark = pen(6, terminal.ATTR_REVERSE)
     let height = pane_height(h, s.comparison.layout.borders)
     let edge: u64 = if height == h - 3 { 1 } else { 0 }
-    if s.cursor < s.top { s.top = s.cursor }
-    if s.cursor >= s.top + height { s.top = s.cursor + 1 - height }
-    if s.top + height > s.rows.len() {
-        s.top = if s.rows.len() > height { s.rows.len() - height } else { 0 }
+    let lw = mid - sidebar - (if s.panel == ']' { 0 } else if mid == w { edge * 2 } else { edge })
+    let rw = w - mid - (if mid == w { 0 } else { edge * 2 })
+    let inset = if gutter == 0 { 0 } else { gutter + 1 }
+    let left = if lw == 0 { 0 } else { lw - inset }
+    let right = if rw == 0 { 0 } else { rw - inset }
+    if s.comparison.layout.wrap && (s.wrap.left != left || s.wrap.right != right) {
+        s.wrap = wrap_rows(s.rows, left, right, screen.grid.width_method)
+        if s.wrap.lines.is_empty() {
+            s.comparison.layout.wrap = false
+            s.notice = "Wrap limit exceeded"
+        } else { s.wrap.top = s.wrap.first[s.top] }
     }
+    let wrapped = !s.wrap.lines.is_empty()
+    let top = s.top
+    let length = s.rows.len()
+    if wrapped {
+        length = s.wrap.lines.len()
+        top = s.wrap.top
+        if s.wrap.lines[top].row != s.top { top = s.wrap.first[s.top] }
+        if s.cursor < s.wrap.lines[top].row || s.cursor > s.wrap.lines[std.num.min(length-1, top+height-1)].row {
+            top = s.wrap.first[s.cursor]
+        }
+    } else {
+        if s.cursor < top { top = s.cursor }
+        if s.cursor >= top + height { top = s.cursor + 1 - height }
+    }
+    if top + height > length { top = std.num.max(length, height) - height }
+    if wrapped { s.wrap.top = top; s.top = s.wrap.lines[top].row }
+    else { s.top = top }
     let same_layout = last.cols == w && last.rows == h && last.sidebar == sidebar
-    let stationary = same_layout && last.top == s.top
+    let stationary = same_layout && last.top == top
     let old_top = last.top
     // File, layout, mark and context changes invalidate the whole frame.
     // In ordinary navigation only a hunk transition changes the footer.
@@ -199,7 +223,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         && s.notice.is_empty() && !s.help
     let hunk = s.rows[s.cursor].hunk
     let reuse_footer = simple && same_layout && last.footer_hunk == hunk
-    last = Frame { cols: w, rows: h, sidebar, top: s.top,
+    last = Frame { cols: w, rows: h, sidebar, top,
                    footer_hunk: if simple { hunk } else { std.u64.MAX } }
     if !same_layout {
         terminal.clear(mut screen.grid)
@@ -216,7 +240,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         let y = i + 1
         if stationary { break }
         // Reuse every overlapping diff row. The sidebar stays fixed.
-        let index = s.top + i
+        let index = top + i
         if same_layout && index >= old_top && index < old_top + height {
             let from = (index - old_top + 1) * w + sidebar
             let end = from + w - sidebar
@@ -234,22 +258,22 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             if mid < w { put(mut screen.grid, mid, y, 1, "│", plain(8)) }
             put(mut screen.grid, w - 1, y, 1, "│", plain(8))
         }
-        let idx = s.top + i
-        if idx >= s.rows.len() { continue }
-        let row = s.rows[idx]
+        if index >= length { continue }
+        let part = if wrapped { s.wrap.lines[index] } else { Fragment { row: index } }
+        let row = s.rows[part.row]
         if row.marker {
             put(mut screen.grid, sidebar + edge, y, w - sidebar - 2 * edge, row.left, plain(6))
         } else {
             let pair = changes(row.left, row.right)
             if s.panel != ']' {
-                pane(mut screen.grid, sidebar + edge, y, mid - sidebar - edge - (if mid == w { edge } else { 0 }), gutter, row.old_line,
-                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal)
+                pane(mut screen.grid, sidebar + edge, y, lw, gutter, if part.continuation { 0 } else { row.old_line },
+                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal, part.old)
             }
             if s.panel != '[' {
-                pane(mut screen.grid, mid + edge, y, w - mid - 2 * edge, gutter, row.new_line,
-                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal)
+                pane(mut screen.grid, mid + edge, y, rw, gutter, if part.continuation { 0 } else { row.new_line },
+                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal, part.new)
             }
-            if row.moved && gutter > 0 {
+            if !part.continuation && row.moved && gutter > 0 {
                 if row.old_line > 0 && s.panel != ']' { put(mut screen.grid, sidebar + edge + gutter, y, 1, "↗", accent) }
                 if row.new_line > 0 && s.panel != '[' { put(mut screen.grid, mid + edge + gutter, y, 1, "↙", accent) }
             }
@@ -291,7 +315,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             "Keybindings", "  1 / 2      Focus files / diff     Tab hide files",
             "  Enter      Open file / fold dir   - fold all",
             "  Ctrl+j/k   Next / previous file   f file picker",
-            "  j/k  h/l   Move down/up, left/right",
+            "  j/k  h/l   Move                   W wrap",
             "  Ctrl+d/u   Half page              gg/G top/end",
             "  J/K  }/{   Next / previous hunk",
             "  a          Full file              Enter expand",

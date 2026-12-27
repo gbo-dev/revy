@@ -6,6 +6,7 @@ Revy reads `$XDG_CONFIG_HOME/revy/config` once at startup. When the base is unse
 file_width = auto
 old_percent = 50
 compact_folders = true
+wrap = false
 borders = false
 ```
 

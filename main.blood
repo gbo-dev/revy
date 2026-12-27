@@ -247,7 +247,15 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
+        if motion == 'W' {
+            s.comparison.layout.wrap = !s.comparison.layout.wrap
+            s.wrap = Wrap {}
+            s.horizontal = 0
+            io.last = Frame {}
+            continue
+        }
         if motion == 'h' || motion == terminal.KEY_LEFT || motion == 'l' || motion == terminal.KEY_RIGHT {
+            if s.comparison.layout.wrap { continue }
             if motion == 'h' || motion == terminal.KEY_LEFT {
                 s.horizontal = if s.horizontal >= 4 { s.horizontal - 4 } else { 0 }
             } else { s.horizontal += 4 }
@@ -261,7 +269,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             let height = pane_height(std.num.max(3, io.screen.rows.to_u64()), s.comparison.layout.borders)
             let step = if single { 1 } else if half { std.num.max(1, height / 2) } else { height }
             let down = code == 'd' || motion == terminal.KEY_PAGE_DOWN || motion == 'j' || motion == terminal.KEY_DOWN
-            scroll_pane(mut s, height, step, down)
+            if !s.wrap.lines.is_empty() { wrap_scroll(mut s, height, step, down) }
+            else { scroll_pane(mut s, height, step, down) }
             continue
         }
         if motion == '}' { motion = 'J' }

@@ -68,6 +68,7 @@ priv fn reframe(mut s: Review, cursor: u64, collapse: bool) {
         last = std.num.max(last, std.num.max(row.old_line, row.new_line))
         rows.push(move copy)
     }
+    s.wrap = Wrap {}
     s.rows = move rows
     s.gutter = std.num.max(3, "$last".len())
     s.top = if s.cursor > offset { s.cursor - offset } else { 0 }
