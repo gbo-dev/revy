@@ -27,28 +27,13 @@ A viewed mark records a human action. Revalidation checks whether the patch stil
 
 | Priority | Goal | First useful result |
 | --- | --- | --- |
-| 1 | Make everyday review easy | Read comfortably beside an agent, see progress and jump to outstanding work. |
+| 1 | Make everyday review easy | Inspect scope and read comfortably beside an agent. |
 | 2 | Make repeat reviews reliable | Return after an edit and find every file that needs another look. |
 | 3 | Turn notes into actionable feedback | Hand corrections to any agent and check the next revision against them. |
 
 Protect the [performance budgets](requirements.md) throughout. Prioritize progress, revalidation and responsive rendering over new integrations. The milestones describe useful increments and can overlap.
 
 ## 1. Everyday review
-
-### Show progress and the next action
-
-Build on file and hunk marks. Show overall progress in the tree title or footer, including on narrow terminals where the tree is hidden. Keep partial, unread, pending verification and changed files distinguishable. Never count an unchecked saved mark as verified.
-
-```text
- Files                         18/24 viewed
- ▾ src
-   ✓   M  application.go
-   !   M  permissions.go
-   ◐   M  server.go
-       A  validation.go
-```
-
-Teach the shortest loop first. Scroll with `j/k`, jump hunks with `J/K`, expand with Enter and use Space to mark viewed and continue. Offer a single action to visit the next outstanding file, prioritizing changed files. Preserve ordinary file navigation and make the end of the queue explicit.
 
 ### Give the code room
 

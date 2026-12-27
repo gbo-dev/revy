@@ -203,7 +203,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
     if io.quit { return .Quit }
     if io.at < io.keys.len() { io.screen.dirty = true }
     if io.at == io.keys.len() && s.search.distance > 0 && io.screen.esc_due == 0 {
-        scan_next(mut s, mut io)
+        if s.search.checking { check_pending(mut s, mut io) }
+        else { scan_next(mut s, mut io) }
         if s.search.distance == 0 { io.last = Frame {} }
         return .Again
     }
@@ -333,14 +334,21 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if motion == 'v' || motion == ' ' {
+        if motion == 'v' || motion == ' ' || motion == 'o' {
             s.pending_g = false
             io.last = Frame {}
-            if motion == 'v' || s.sidebar_active || s.files[s.file].mark != .Viewed {
+            if motion == 'v' || (motion == ' ' && s.files[s.file].mark != .Viewed) {
                 toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state"; continue } }
             }
-            if motion == 'v' || s.sidebar_active { continue }
-            motion = NEXT_FILE
+            if motion == 'v' || !s.notice.is_empty() { continue }
+            let target = outstanding(s)
+            if target != std.u64.MAX { open_file(mut s, target, mut io) }
+            else {
+                s.search.checking = true
+                s.search.distance = 1
+                check_pending(mut s, mut io)
+            }
+            continue
         }
         if motion == 'e' {
             s.pending_g = false

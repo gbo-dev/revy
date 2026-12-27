@@ -15,6 +15,7 @@ priv struct Search {
     selected: u64 = 0
     // Distance from the original file. Zero means no outstanding Git reads.
     distance: u64 = 0
+    checking: bool = false
     back: bool = false
 }
 
@@ -81,6 +82,7 @@ priv fn find_row(rows: Vec<Row>, query: str, back: bool, skip: u64) -> Option<u6
 
 priv fn seek(mut s: Review, back: bool, initial: bool = false) {
     if s.search.query.is_empty() { s.notice = "Use / to search"; return }
+    s.search.checking = false
     s.search.back = back
     let skip = if initial { s.top } else if back { s.rows.len() - s.cursor } else { s.cursor + 1 }
     if find_row(s.rows, s.search.query, back, skip) is .Some(i) { s.cursor = i; return }

@@ -111,3 +111,58 @@ test "partial hunk progress promotes to viewed and invalidates on replacement" {
         assert s.progress.is_empty() && s.files[0].mark == .Changed
     }
 }
+
+// Prefer known changes, then other work in circular file order. Verify saved
+// marks only once the known work is exhausted, one Git read per input poll.
+priv fn outstanding(s: Review) -> u64 {
+    let candidate = std.u64.MAX
+    for d in 1..s.files.len() {
+        let i = (s.file + d) % s.files.len()
+        let mark = s.files[i].mark
+        if mark == .Changed { return i }
+        if candidate == std.u64.MAX && (mark == .Unread || mark == .Partial) { candidate = i }
+    }
+    candidate
+}
+
+priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let start = s.search.distance
+    s.search.distance = 0
+    for d in start..s.files.len() {
+        let i = (s.file + d) % s.files.len()
+        if s.files[i].mark != .Pending { continue }
+        let patch = patch_for(s.files[i], s.comparison, mut io) catch {
+            std.sys.IoError { .. } => { s.notice = "Cannot check saved mark"; return },
+            std.sys.Nonzero { .. } => { s.notice = "Git failed to check saved mark"; return }
+        }
+        let progress = ""
+        let mark = read_mark(s.dir, s.files[i], fingerprint(patch), mut progress) catch {
+            std.sys.IoError { .. } => { s.notice = "Cannot read viewed state"; return },
+            std.Malformed { .. } => { s.notice = "Invalid viewed state"; return }
+        }
+        if mark == .Viewed {
+            s.files[i].mark = mark
+            s.search.distance = d + 1
+        } else {
+            s.file = i
+            display_patch(mut s, patch, project(patch))
+        }
+        return
+    }
+    s.notice = if s.files[s.file].mark == .Viewed { "All files viewed" } else { "Only this file remains" }
+}
+
+test "outstanding work wraps, prioritizes changed files and leaves pending marks for verification" {
+    let s = Review { files: [] }
+    for mark in [Mark.Partial, Mark.Viewed, Mark.Unread, Mark.Pending, Mark.Changed] {
+        s.files.push(File { path: "a", label: "a", fresh: false, mark })
+    }
+    s.file = 1
+    assert outstanding(s) == 4
+    s.files[4].mark = .Viewed
+    assert outstanding(s) == 2
+    s.file = 2
+    assert outstanding(s) == 0
+    s.files[0].mark = .Viewed
+    assert outstanding(s) == std.u64.MAX
+}

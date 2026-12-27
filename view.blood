@@ -323,7 +323,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         return
     }
     if s.search.distance > 0 {
-        put(mut screen.grid, 0, h - 1, w, "Searching   Esc cancel", accent)
+        put(mut screen.grid, 0, h - 1, w, if s.search.checking { "Checking saved marks   Esc cancel" } else { "Searching   Esc cancel" }, accent)
         return
     }
     if !s.help && !s.notice.is_empty() {
@@ -342,9 +342,14 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     }
     let position = std.num.min(s.hunks, std.num.max(1, s.rows[s.cursor].hunk))
     let mode = if s.context.full { "Full" } else if !s.context.source.is_empty() { "Local" } else { "Hunks" }
-    let status = if w < 40 { " ? help  q quit" }
-                 else if w < 78 { " $state  $mode  ? help  q quit" }
-                 else { " ($position/${s.hunks} hunks)  $mode  $state  ? help  q quit" }
+    let viewed: u64 = 0
+    for file in s.files { if file.mark == .Viewed { viewed += 1 } }
+    let count = "$viewed/${s.files.len()}"
+    let live = if s.comparison.live { " watching" } else { "" }
+    let status = if w < 38 { " $state  $count" }
+                 else if w < 66 { " $state  $count viewed  ?" }
+                 else if w < 100 { " $state  $count viewed$live  ? help  q quit" }
+                 else { " ($position/${s.hunks} hunks)  $mode  $state  $count viewed$live  ? help  q quit" }
     footer(mut screen.grid, s, w, h - 1, status)
     if s.help {
         let lines: Vec<str> = [
@@ -358,7 +363,8 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             "  Esc        Collapse context or cancel",
             "  [ ] =      Old / new / both panes",
             "  /  n/N     Search and step through matches",
-            "  Space      Mark viewed and advance in diff",
+            "  Space      Mark viewed and advance",
+            "  o          Next outstanding file",
             "  i / I      Edit / browse local patch notes",
             "  T          Switch light / dark",
             "  V          Select lines           y copy / path",

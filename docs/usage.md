@@ -1,6 +1,6 @@
 # Reviewing local changes
 
-Run `revy` from the directory you want to review.
+Run `revy` from the directory you want to review. Scroll with `j/k`, jump between hunks with `J/K` and expand nearby lines with Enter. Press Space to mark the displayed patch viewed and move on.
 
 | Command | Comparison |
 | --- | --- |
@@ -44,7 +44,8 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
 | ? | Toggle key hints |
-| Space | Mark viewed and advance, or toggle viewed in the sidebar |
+| Space | Mark viewed and advance to outstanding work |
+| o | Visit the next outstanding file without marking the current one |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
@@ -94,6 +95,8 @@ Notes are plain text stored locally in the review state directory under `notes/`
 Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes. Selected lines use the displayed text, including expanded tabs and sanitized control characters, up to 1 MiB. Missing sides and omitted context are skipped. Wrapping does not insert extra line breaks.
 
 ## Viewed files
+
+The footer counts only verified whole files. Space and `o` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks them one at a time until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
 
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 

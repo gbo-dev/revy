@@ -150,6 +150,8 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"1j")
         read_until(fd, b"UNTRACKED")
         os.write(fd, b"\r ")
+        read_until(fd, b"first replacement")  # Known changed file takes priority.
+        os.write(fd, b"o")
         read_until(fd, b"PATH_ONLY")
 
     with viewer(root) as fd:
@@ -240,3 +242,24 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"hy")
         read_until(fd, b"U1RBQ0tfVFdP")  # OSC 52 payload for STACK_TWO
     print("Local notes, soft wrap and selection clipboard passed")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    git("commit", "--allow-empty", "-qm", "base")
+    for name in ["alpha", "bravo", "charlie"]:
+        (root / name).write_text(name.upper() + "\n")
+    with viewer(root) as fd:
+        assert b"0/3 viewed" in read_until(fd, b"q quit")
+        for token in [b"BRAVO", b"CHARLIE", b"All files viewed"]:
+            os.write(fd, b" ")
+            read_until(fd, token)
+    (root / "charlie").write_text("REVISED\n")
+    with viewer(root) as fd:
+        assert b"1/3 viewed" in read_until(fd, b"q quit")
+        os.write(fd, b"o")
+        read_until(fd, b"REVISED")
+        os.write(fd, b"o")
+        read_until(fd, b"Only this file remains")
+    print("Outstanding queue and pending verification passed")
