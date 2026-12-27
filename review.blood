@@ -43,10 +43,11 @@ priv struct Review {
     pending_g: bool = false
     focus: bool = false
     sidebar_active: bool = false
-    panel: u32 = '='
+    panel: u32 = 0
     wrap: Wrap = Wrap {}
     horizontal: u64 = 0
     help: bool = false
+    help_top: u64 = 0
     notice: str = ""
     hunks: u64 = 0
     added: u64 = 0

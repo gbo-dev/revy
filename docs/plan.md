@@ -37,18 +37,14 @@ Protect the [performance budgets](requirements.md) throughout. Prioritize progre
 
 ### Give the code room
 
-- Prototype a unified diff on narrow terminals, side-by-side without the tree at medium widths and both panes with the tree on wide screens. Choose by usable source width after gutters. Respect explicit layout choices and keep soft wrapping available.
-- Try the same real patch at 80, 120 and 160 columns, including a split terminal beside an agent. Check whether the changed tokens are visible and the target source line survives resize, wrapping and layout changes.
 - Keep the borderless default. Emphasize changed tokens, keep context legible and make pane focus, additions, deletions and review state clear without color in both themes. Try a quieter missing-side fill in place of repeated slashes. Mark clipped edges.
-- Separate disconnected hunks with a compact count such as `42 unchanged lines`. Let Enter reveal nearby context. Consider showing the useful function or section name from Git's hunk header.
+- Consider showing the useful function or section name from Git's hunk header.
 - Give the footer a clear order. Show the comparison and path, then progress, live changes and the most useful action. Drop redundant mode labels before clipping the filename or hiding a warning.
 
 ```text
 main  README.md  +5 −4             1/2 hunks     8/23 viewed     ? help
 main  README.md  +5 −4          ● watching    2 changed    8/23 viewed
 ```
-
-Group help by navigation, review, context and layout. Make every entry reachable on short screens. Keep file finding, search, editor handoff, help and quit easy to discover.
 
 ### Make scope easy to inspect
 
@@ -60,7 +56,7 @@ Later, try optional expected paths such as `revy --expect 'src/auth/**' --expect
 
 ### Revalidate saved progress
 
-Today a saved mark becomes pending on refresh. Opening that file checks its fingerprint. In a long review, finding changed files can mean reopening every file.
+The outstanding queue checks pending marks sequentially once known work is exhausted. A large review can still require a Git process per file.
 
 Keep the first frame lazy. Prototype an explicit, cancellable check of saved marks first. Consider bounded idle work only if it improves the experience without periodic Git polling. Prioritize foreground input, discard results from older comparisons and leave cancelled or failed checks visibly unresolved.
 

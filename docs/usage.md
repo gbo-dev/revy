@@ -31,7 +31,7 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | Ctrl+d / Ctrl+u | Move half a page down / up |
 | PageDown / PageUp | Move a page down / up |
 | 1 / 2 | Focus files / diff |
-| [ / ] / = | Show old side / new side / both |
+| [ / ] / = / u | Old side / new side / split / unified. Repeat the same key to restore automatic layout. |
 | a | Toggle full-file context |
 | Enter | Expand nearby context, toggle a directory or focus the selected file |
 | - | Collapse or expand all directories in the sidebar |
@@ -43,7 +43,7 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | f or Ctrl+p | Fuzzy find a changed file |
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
-| ? | Toggle key hints |
+| ? | Toggle grouped key hints. Scroll with j/k or the arrow keys. |
 | Space | Mark viewed and advance to outstanding work |
 | o | Visit the next outstanding file without marking the current one |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
@@ -62,6 +62,10 @@ The first expansion reads a full patch through Git and checks both object IDs ag
 
 ## Layout
 
+Revy chooses a layout from the space left after line numbers and borders. With default settings and three-digit gutters, 80 columns shows a unified diff, 96 shows two sides, and 120 or 160 adds the tree. Automatic layout reserves 40 source columns per side. In unified view a replacement shows the removed line immediately above its addition, with a minus or plus beside the corresponding source number. Unchanged lines appear once with their new number. Wrapping works in all layouts.
+
+A separator counts omitted lines between disconnected ranges. It anchors to the next visible source row. Enter reveals context and the count shrinks as the gap closes. The display map for unified lines, wrapping and separators is limited to 200,000 screen rows. Over that limit Revy drops wrapping, then falls back to split rows without separators if necessary.
+
 Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page.
 
 Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Truecolor terminals reproduce Lumen’s default dark palette.
@@ -70,7 +74,7 @@ Adjust the [pane widths and compact folders](configuration.md) in the optional u
 
 Press `1` to focus the file tree. Move with `j` and `k` to preview a file or highlight a directory. Enter folds or opens a directory and `-` toggles the entire tree. Folding leaves the current patch open. File jumps and picker results reveal their parent folders. The tree keeps folds across refreshes and shows Git status alongside viewed marks. Press `2` to return to the diff.
 
-Revy asks Git for one patch at a time. At 100 columns the file list appears. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines. The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span. Long lines clip at pane boundaries. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
+Revy asks Git for one patch at a time. The file list needs at least 100 columns and enough room for both panes. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines. The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span. Long lines clip at pane boundaries. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
 
 The dim `╱` pattern marks the missing side of an addition or deletion.
 

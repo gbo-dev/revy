@@ -1,9 +1,10 @@
 namespace revy
 
 @derive(Copy)
-priv struct Fragment { row: u64, old: u64 = 1, new: u64 = 1, continuation: bool = false }
+priv struct Fragment { row: u64, old: u64 = 1, new: u64 = 1, continuation: bool = false, deletion: bool = false, gap: u64 = 0 }
 
 priv struct Wrap {
+    unified: bool = false
     lines: Vec<Fragment> = []
     first: Vec<u64> = []
     top: u64 = 0
@@ -25,24 +26,41 @@ priv fn break_line(text: str, start: u64, width: u64, method: ui.tokens.WidthMet
     at
 }
 
-priv fn wrap_rows(rows: Vec<Row>, left: u64, right: u64, method: ui.tokens.WidthMethod) -> Wrap {
-    let w = Wrap { left, right }
+priv fn wrap_rows(rows: Vec<Row>, left: u64, right: u64, method: ui.tokens.WidthMethod, unified: bool = false, soft: bool = true) -> Wrap {
+    let w = Wrap { left, right, unified }
+    let old: u64 = 0
+    let new: u64 = 0
     let bytes: u64 = 0
     for i in 0..rows.len() {
         let a = rows[i].left
         let b = new_text(rows[i])
         bytes += a.len() + b.len()
-        if bytes > 8388608 { return Wrap {} }
+        if soft && bytes > 8388608 { return Wrap {} }
+        let line = rows[i].new_line
+        let prev = if line > 0 { new } else { old }
+        let next = if line > 0 { line } else { rows[i].old_line }
+        if prev > 0 && next > prev + 1 {
+            w.lines.push(Fragment { row: i, gap: next-prev-1 })
+        }
+        if rows[i].new_line > 0 { new = rows[i].new_line }
+        if rows[i].old_line > 0 { old = rows[i].old_line }
         w.first.push(w.lines.len())
-        let part = Fragment { row: i }
+        let deletion = unified && a.starts_with("-")
+        let part = Fragment { row: i, deletion }
         loop {
             if w.lines.len() >= 200000 { return Wrap {} }
             w.lines.push(part)
             if rows[i].marker { break }
-            part.old = break_line(a, part.old, left, method)
-            part.new = break_line(b, part.new, right, method)
-            if part.old >= a.len() && part.new >= b.len() { break }
-            part.continuation = true
+            if soft {
+                if !unified || part.deletion { part.old = break_line(a, part.old, left, method) }
+                if !part.deletion { part.new = break_line(b, part.new, right, method) }
+                if ((!unified || part.deletion) && part.old < a.len()) || (!part.deletion && part.new < b.len()) {
+                    part.continuation = true
+                    continue
+                }
+            }
+            if !part.deletion || b.is_empty() { break }
+            part = Fragment { row: i }
         }
     }
     w
@@ -50,7 +68,7 @@ priv fn wrap_rows(rows: Vec<Row>, left: u64, right: u64, method: ui.tokens.Width
 
 priv fn wrap_scroll(mut s: Review, height: u64, step: u64, down: bool) {
     let limit = std.num.max(height, s.wrap.lines.len()) - height
-    let current = s.wrap.top
+    let current = if s.wrap.lines[s.wrap.top].row == s.top { s.wrap.top } else { s.wrap.first[s.top] }
     let at = if down { std.num.min(limit, current + step) } else if current > step { current - step } else { 0 }
     if current == at { return }
     s.wrap.top = at

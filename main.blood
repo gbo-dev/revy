@@ -219,6 +219,12 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if s.help {
+            if motion == 'j' || motion == terminal.KEY_DOWN { s.help_top += 1; continue }
+            if motion == 'k' || motion == terminal.KEY_UP {
+                if s.help_top > 0 { s.help_top -= 1 }
+                continue
+            }
+            s.help_top = 0
             s.help = false
             io.last = Frame {}
             if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
@@ -232,7 +238,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if s.files.is_empty() { continue }
-        if io.screen.cols < 100 { s.sidebar_active = false }
+        if sidebar_width(s, io.screen.cols.to_u64()) == 0 { s.sidebar_active = false }
         if motion != 'g' { s.pending_g = false }
         if s.anchor != std.u64.MAX || motion == 'V' || motion == 'y' {
             io.last = Frame {}
@@ -242,7 +248,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         if motion == '1' || motion == '2' || motion == terminal.KEY_TAB || motion == 'z' {
             if motion == '1' { s.focus = false }
             if motion == terminal.KEY_TAB || motion == 'z' { s.focus = !s.focus }
-            s.sidebar_active = motion == '1' && io.screen.cols >= 100
+            s.sidebar_active = motion == '1' && sidebar_width(s, io.screen.cols.to_u64()) > 0
             io.last = Frame {}
             continue
         }
@@ -265,8 +271,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if motion == '[' || motion == ']' || motion == '=' {
-            s.panel = if s.panel == motion { '=' } else { motion }
+        if motion == '[' || motion == ']' || motion == '=' || motion == 'u' {
+            s.panel = if s.panel == motion { 0 } else { motion }
             io.last = Frame {}
             continue
         }

@@ -30,7 +30,7 @@ priv fn copy_key(mut s: Review, key: u32, mut io: Console) -> bool needs { termi
     }
     if !active && key == 'V' && !s.sidebar_active {
         s.anchor = s.cursor
-        s.old_side = s.panel == '[' || (s.panel == '=' && s.rows[s.cursor].new_line == 0)
+        s.old_side = s.panel == '[' || (s.panel != ']' && (s.rows[s.cursor].new_line == 0 || (s.wrap.unified && s.wrap.lines[s.wrap.top].row == s.cursor && s.wrap.lines[s.wrap.top].deletion)))
         return true
     }
     if !active { return false }

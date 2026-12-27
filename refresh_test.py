@@ -14,9 +14,9 @@ from perf import EXE, read_until
 
 
 @contextmanager
-def viewer(root, *args):
+def viewer(root, *args, width=120, height=24):
     master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
     env = dict(os.environ, XDG_CONFIG_HOME=str(root / ".git" / "test-config"), TERM="xterm-256color", XDG_STATE_HOME=str(root.parent / "state"))
     proc = subprocess.Popen([EXE, *args], cwd=root, env=env, stdin=slave, stdout=slave, stderr=slave)
     try:
@@ -109,6 +109,27 @@ with tempfile.TemporaryDirectory() as directory:
     lines[25] = "first replacement\n"
     lines[95] = "second replacement\n"
     file.write_text("".join(lines))
+    for width in [80, 96, 120, 160]:
+        with viewer(root, width=width) as fd:
+            frame = read_until(fd, b"q quit")
+            assert (b"Unified" in frame) == (width == 80)
+            assert (b"[1] Files" in frame) == (width >= 120)
+            assert b"first replacement" in frame and b"second replacement" in frame
+            assert b"63 unchanged lines" in frame
+    with viewer(root, width=80, height=6) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"Jj")
+        read_until(fd, b"second replacement")
+        os.write(fd, b"=")
+        read_until(fd, b"Old")
+        os.write(fd, b"u")
+        read_until(fd, b"Unified")
+        os.write(fd, b"?")
+        read_until(fd, b"Keybindings")
+        os.write(fd, b"j" * 24)
+        read_until(fd, b"theme")
+        os.write(fd, b"?")
+        read_until(fd, b"Unread")
     with viewer(root) as fd:
         frame = read_until(fd, b"q quit")
         assert b"@@" not in frame and b"[2] Old" in frame and "│".encode() not in frame
