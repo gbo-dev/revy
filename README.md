@@ -11,6 +11,7 @@ Run `revy --watch` while you or a coding agent edits files. The patch you’re r
 Revy targets macOS and Arch Linux. With Git, [Blood 0.0.23](docs/installation.md) and [just](https://just.systems/) installed, run these commands from the Revy checkout.
 
 ```sh
+blood pkg fetch
 just install
 export PATH="$HOME/.local/bin:$PATH"
 revy show       # Review the latest commit

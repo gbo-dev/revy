@@ -4,16 +4,19 @@ Revy targets macOS and Arch Linux. You need Git and a UTF-8 terminal to use it. 
 
 ## Build and try it
 
-From the root of a Revy checkout, install the pinned toolchain if needed and build the executable.
+From the root of a Revy checkout, install the pinned toolchain if needed, fetch the packages in [package.lock](../package.lock) and build the executable. The first fetch requires network access.
 
 ```sh
 blood toolchain install 0.0.23
+blood pkg fetch
 just build
 ./revy --help
 ./revy show
 ```
 
 `./revy show` opens the latest commit, even in a clean checkout. Press `q` to exit. To try your own changes without installing, run `just run /path/to/repository`. The target repository needs at least one commit.
+
+If the compiler reports a missing package provenance receipt, run `blood pkg fetch` from the checkout and retry. Repeat the fetch when the lockfile changes.
 
 Recipes use `~/.blood/bin/blood`. If Blood is installed elsewhere, set `export BLOOD="$(command -v blood)"`. You can also build without just using `blood build --release -o revy`.
 
