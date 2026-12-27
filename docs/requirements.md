@@ -1,6 +1,6 @@
 # Review requirements
 
-Support Go source highlighting without requiring Go at runtime. Keep the review local. Use Git for change discovery and patch generation. Preserve both source coordinates, escape terminal controls and keep inline change emphasis visible.
+Keep the interactive review local and responsive. Use Git for change discovery and patch generation. Preserve both source coordinates, escape terminal controls and keep inline change emphasis visible.
 
 Fast startup makes short reviews worthwhile. Scrolling should keep up with held keys, and an open review should leave CPU and memory available for the editor and build.
 
@@ -18,6 +18,18 @@ Run `just verify` on an otherwise idle development machine with Python 3 and a w
 The harness runs plain text, Rust and Go separately. Each uses a 120 by 36 terminal, a 2,000-line replacement and 31 untracked files. Launch includes Git and ends at the footer. Scroll latency ends at the first response byte. CPU and peak RSS use the operating system's child resource accounting for the viewer, which may include Git descendants. Idle output checks for redraws. The event loop must block while idle.
 
 Navigation must allocate zero heap objects during state transitions. Blood enforces this budget in the test wrapper. Test navigation across every file, row, pending prefix and supported motion in a small review. Check patch projection, control escaping and real terminal output. These bounded checks leave larger inputs and external Git behavior outside the model. See the [verification plan](plan.md#formal-verification-after-the-core-features-settle) for future model checks.
+
+## Example run
+
+On macOS 27.3 with Blood 0.0.23 and Git 2.54.0, a local `just perf` run measured the following. Timings depend on the machine, Git configuration and filesystem cache. Run the benchmark locally to compare changes.
+
+| Fixture | Median launch | Scroll p99 | CPU | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Plain text | 24.3 ms | 0.21 ms | 60.5 ms | 5.89 MiB |
+| Rust | 25.4 ms | 0.25 ms | 80.4 ms | 5.97 MiB |
+| Go | 25.6 ms | 0.22 ms | 97.8 ms | 5.97 MiB |
+
+The release executable was 1.62 MiB. All three fixtures passed the idle output check.
 
 ## Verification scope
 

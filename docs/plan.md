@@ -92,24 +92,14 @@ Extend the model only where a sequence can silently lose work or misrepresent re
 | When ready | Property to check |
 | --- | --- |
 | Cancellable Git reads and search | A late or cancelled result cannot replace a newer selection or comparison. |
-| Progress across files and revisions | Viewing one file cannot acknowledge another. A failed save cannot advance progress. Extend the [existing single-file model](../viewed_model.blood). |
+| Progress across files and revisions | Viewing one file cannot acknowledge another. A failed save cannot advance progress. Extend the [existing single-file model](../src/viewed_model.blood). |
 | Remote drafts | A changed revision or missing anchor cannot silently move a comment to another side or line. |
 
 Use generated patch examples for source coordinates and terminal escaping. Keep real Git, editor handoff and watcher behavior in terminal tests. Measure resource limits with the benchmark. These checks cover behavior outside the state models.
 
-## Repository and first impression
+## Distribution and maintenance
 
-Lead the README with the reason to try Revy. A possible opening follows.
-
-> **Review the code you ship.**
->
-> Follow changes as your agent works, inspect them side by side and keep track of what you've reviewed, all in your terminal.
-
-Show a real screenshot of a readable Go change with inline edits, compact folders and review marks. Once repeat review works, record an agent changing a viewed file and the reviewer finding it again.
-
-Keep the README short. Show `revy`, `revy --watch`, `revy main...@` and `revy show`, the shortest install path and the essential review keys. Link to usage, configuration and measured performance. Consider prebuilt releases for Arch Linux and macOS so trying Revy requires only Git and the executable. Clarify licensing before wider distribution.
-
-Keep the implementation easy to navigate. Share pseudo-terminal helpers under `tests/` and consider moving performance tooling to `benchmarks/`. Group application files under `src/` only if the pinned compiler supports that layout without extra build machinery. Keep the package manifest and lock together, the viewed-state model near its implementation and durable decisions in [ADRs](README.md). Extract input dispatch as interactions grow.
+Consider prebuilt releases for Arch Linux and macOS. Record a short demo of a viewed file changing during a review and the reviewer finding it again. Extract input dispatch as interactions grow.
 
 ## Scope
 

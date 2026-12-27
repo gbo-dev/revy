@@ -1,4 +1,4 @@
-# Reviewing local changes
+# Reviewing Git changes
 
 Run `revy` from the directory you want to review. Scroll with `j/k`, jump between hunks with `J/K` and expand nearby lines with Enter. Press Space to mark the displayed patch viewed and move on.
 
@@ -21,6 +21,14 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 
 For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File changes, context expansion and search all use the same resolved commits, even if a branch moves. Press `r` or `R` to resolve the original names again. If a name disappears or refresh fails, the previous comparison stays open. Three dots keep Git’s merge-base interpretation.
 
+## Local data and remote access
+
+Revy runs Git in the directory where you launch it. It does not stage, commit or push changes. The `pr` command asks Git to fetch from `origin` using your Git configuration. Ordinary comparisons use local revisions. Git itself may need to retrieve missing objects in a partial clone.
+
+Viewed marks store patch fingerprints. Notes contain the plain text you type. Both live under [local review state](#viewed-files). Pressing `e` launches your [configured editor](configuration.md#external-editor) on the live file. Pressing `y` writes to the terminal clipboard. Review repositories you trust and check screenshots for sensitive content before sharing them.
+
+## Keyboard shortcuts
+
 | Keys | Action |
 | --- | --- |
 | j / k or ↓ / ↑ | Move down / up in the focused pane |
@@ -39,7 +47,7 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | - | Collapse or expand all directories in the sidebar |
 | gg / G | First / last row |
 | J / K or } / { | Next / previous hunk |
-| Ctrl+j / Ctrl+k or Ctrl+l / Ctrl+h | Next / previous file |
+| Ctrl+j / Ctrl+k | Next / previous file |
 | / | Find text in the diff |
 | n / N | Next / previous matching row across files |
 | s | Open or close the scope overview |
@@ -58,7 +66,7 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | e | Open the working-tree file in an external editor |
 | q | Quit |
 
-Terminals that send the same byte for Backspace and Ctrl+h will move to the previous file with either key.
+Outside a stack, Ctrl+l and Ctrl+h also move between files. In a stack they move between commits. Some terminals send the same byte for Backspace and Ctrl+h.
 
 ## Scope overview
 
@@ -86,15 +94,23 @@ A separator counts omitted lines between disconnected ranges. It anchors to the 
 
 Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page.
 
-Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Truecolor terminals reproduce Lumen’s default dark palette.
+Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. The default dark palette draws inspiration from Lumen. Press `T` for the light palette.
 
 Adjust the [pane widths and compact folders](configuration.md) in the optional user config. Long paths drop leading directories first, as in `…/module/one.go`. A long filename gets a middle ellipsis to keep the extension visible. Panes are borderless by default. Use `revy --borders` for a frame with shared edges around the file tree and diff panes.
 
 Press `1` to focus the file tree. Move with `j` and `k` to preview a file or highlight a directory. Enter folds or opens a directory and `-` toggles the entire tree. Folding leaves the current patch open. File jumps and picker results reveal their parent folders. The tree keeps folds across refreshes and shows Git status alongside viewed marks. Press `2` to return to the diff.
 
-Opening a file asks Git for just that patch. The file list needs at least 100 columns and enough room for both panes. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines. The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. As space tightens, the context mode and hunk counter give way to the path. When space permits, the footer also shows watch status and the number of files with changed review marks. Warnings take priority over the normal footer.
+### File and review totals
 
-Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span. The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Renames appear as removal and addition. Returning from the editor refreshes the review. Use `--watch` to follow external changes automatically.
+Revy loads one patch when you open a file. The file list appears from 100 columns when the [layout settings](configuration.md) allow it. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines.
+
+The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. As space tightens, the context mode and hunk counter give way to the path. When space permits, the footer also shows watch status and the number of files with changed review marks. Warnings take priority over the normal footer.
+
+### Reading the diff
+
+Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span.
+
+The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Returning from the editor refreshes the review.
 
 A muted background and a single gutter dot mark the missing side of an addition or deletion. In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
 

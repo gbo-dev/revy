@@ -1,28 +1,40 @@
 # Revy
 
+**Review the code you ship.** Revy is a keyboard-driven Git diff viewer for the terminal. Read changes side by side, leave local notes and pick up where you left off.
 
-[Performance targets](docs/requirements.md) include a 50 ms median first frame and 4 ms p99 scrolling on the benchmark workload.
+Run `revy --watch` while you or a coding agent edits files. The patch you’re reading stays still. If a reviewed file changes, Revy flags it so you can take another look.
 
-| Task | Keys |
-| --- | --- |
-| Next / previous file | Ctrl+j / Ctrl+k |
-| Full file / expand locally / collapse | a / Enter / Esc |
-| Move between hunks | K / J |
-| Find text across patches | / then n / N |
-| Fuzzy find a changed file | f or Ctrl+p |
-| Toggle viewed status | v |
-| Open in editor | e |
-| Show keys or quit | ? / q |
+![Revy showing a Go cache change with inline edits, a compact file tree and three of five files viewed](docs/assets/revy.png)
 
-Designed for Arch Linux and macOS. Build with Blood and just. Point the viewer at a Git working tree with a HEAD commit.
+## Try it
+
+Revy targets macOS and Arch Linux. With Git, [Blood 0.0.23](docs/installation.md) and [just](https://just.systems/) installed, run these commands from the Revy checkout.
 
 ```sh
-just run /path/to/repository
-# After installation, inside a working tree
-revy --watch
-revy --borders
-revy show @~1
-revy main...@
+just install
+export PATH="$HOME/.local/bin:$PATH"
+revy show       # Review the latest commit
 ```
 
-[Installation](docs/installation.md) · [Usage](docs/usage.md) · [Configuration](docs/configuration.md) · [Project documentation](docs/README.md)
+Inside a Git repository with at least one commit, choose what to review.
+
+```sh
+revy            # Staged, unstaged and untracked changes against HEAD
+revy --watch    # Follow working-tree edits
+revy main...@   # Review the current branch from its merge base with main
+```
+
+## Review a change
+
+| Keys | Action |
+| --- | --- |
+| `s` | Explore the scope of the change |
+| `j` / `k` · `J` / `K` | Scroll · jump between hunks |
+| `Ctrl+j` / `Ctrl+k` | Next / previous file |
+| `Enter` / `a` / `Esc` | Expand nearby lines / show the full file / collapse |
+| `m` / `Space` | Mark a hunk / file viewed and advance |
+| `o` / `O` | Jump to the next unreviewed hunk / file |
+| `R` / `F` | Recheck saved marks / run the final review check |
+| `?` / `q` | Show keys / quit |
+
+[Documentation](docs/README.md) · [Usage](docs/usage.md) · [Configuration](docs/configuration.md) · [Performance](docs/requirements.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

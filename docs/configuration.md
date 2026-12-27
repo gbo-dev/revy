@@ -14,6 +14,7 @@ borders = false
 - `file_width` accepts `auto` or a fixed number of columns starting at 16. Auto uses 22% of the terminal up to 36 columns. Fixed widths are capped at half the terminal. The tree hides below 100 columns. Auto also hides it when the split would leave fewer than 40 source columns per side. A fixed width keeps the tree visible from 100 columns.
 - `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest. A non-default split takes precedence over the 40-column target when at least 88 columns remain for the diff.
 - `compact_folders` displays chains of single-child directories as one expandable row.
+- `wrap` enables soft wrapping. Use `--wrap` at launch or press `W` to toggle wrapping during review.
 - `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override the diff palette. The surrounding UI inherits the terminal background.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
