@@ -7,6 +7,7 @@ priv struct Totals { added: u64 = 0, removed: u64 = 0, partial: bool = false }
 // A path can contain tabs or newlines, so consume only the two count fields.
 priv fn tracked_files(mut files: Vec<File>, data: str, mut totals: Totals) {
     let status = ""
+    let index = files.len()
     for field in data.split("\x00") {
         if field.is_empty() { continue }
         if !status.is_empty() {
@@ -19,16 +20,29 @@ priv fn tracked_files(mut files: Vec<File>, data: str, mut totals: Totals) {
             if first == field.len() { continue }
             let rest = field[first+1..]
             let second = rest.find("\t") ?? rest.len()
-            totals.added += std.num.parse_u64(field[0..first]) ?? 0
-            totals.removed += std.num.parse_u64(rest[0..second]) ?? 0
+            if second == rest.len() || index >= files.len() || files[index].path != rest[second+1..] {
+                totals.partial = true
+                continue
+            }
+            let plus = field[0..first]
+            let minus = rest[0..second]
+            let binary = plus == "-" && minus == "-"
+            let added = std.num.parse_u64(plus) ?? 0
+            let removed = std.num.parse_u64(minus) ?? 0
+            files[index].lines = Totals { added, removed }
+            files[index].binary = binary
+            totals.added += added
+            totals.removed += removed
+            index += 1
         }
     }
+    if index < files.len() { totals.partial = true }
 }
 
-priv fn count_new(files: Vec<File>, mut totals: Totals) needs { std.sys.Fs } {
+priv fn count_new(mut files: Vec<File>, mut totals: Totals) needs { std.sys.Fs } {
     let remaining: u64 = 1048576
     let count: u64 = 0
-    for f in files {
+    for f in mut files {
         if !f.fresh { continue }
         if count == 128 { totals.partial = true; break }
         count += 1
@@ -41,8 +55,11 @@ priv fn count_new(files: Vec<File>, mut totals: Totals) needs { std.sys.Fs } {
             if byte == 0 { break true }
             if byte == 10 { lines += 1 }
         } else { false }
+        f.binary = binary
+        f.lines = Totals {}
         if !binary && !data.is_empty() {
             if data[data.len()-1] != 10 { lines += 1 }
+            f.lines.added = lines
             totals.added += lines
         }
     }
@@ -53,5 +70,6 @@ test "raw statistics preserve tabs and binary names" {
     let totals = Totals {}
     tracked_files(mut files, ":a M\x00a\tb\x00:b D\x00image\x004\t3\ta\tb\x00-\t-\timage\x00", mut totals)
     assert files.len() == 2 && files[0].path == "a\tb" && files[1].status == "D"
-    assert totals.added == 4 && totals.removed == 3
+    assert totals.added == 4 && totals.removed == 3 && !totals.partial
+    assert files[0].lines.added == 4 && files[0].lines.removed == 3 && files[1].binary
 }

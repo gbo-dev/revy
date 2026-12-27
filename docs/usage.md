@@ -42,6 +42,7 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | Ctrl+j / Ctrl+k or Ctrl+l / Ctrl+h | Next / previous file |
 | / | Find text in the diff |
 | n / N | Next / previous matching row across files |
+| s | Open or close the scope overview |
 | f or Ctrl+p | Fuzzy find a changed file |
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
@@ -58,6 +59,18 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 | q | Quit |
 
 Terminals that send the same byte for Backspace and Ctrl+h will move to the previous file with either key.
+
+## Scope overview
+
+Press `s` to see which parts of the project changed. Each path appears once under Source, Tests, Dependencies, Configuration, Migrations, Infrastructure, Docs or Other. Revy uses filename and directory conventions. For example, `src/parser_test.go` goes under Tests and `.github/workflows/build.yml` goes under Infrastructure. Unrecognized paths stay visible in Other.
+
+- Use `j/k` or the arrow keys to select a group. `g/G` jump to the first or last item.
+- Press Enter to browse the group, then Enter on a file to open its diff. At 108 columns or wider the selected group’s files also appear beside the summary.
+- Esc returns to the groups, then closes the overview. Press `s` at either level to return directly to the patch.
+
+The summary shows file counts, new and deleted files, verified viewed counts and line totals as space allows. The file list shows Git status, review marks and per-file line counts. A tilde marks incomplete counts. Binary files contribute no lines. Renames appear as a deletion and an addition.
+
+Browsing uses the inventory from the latest refresh without reading patches. In watch mode the overview excludes a held path that left the comparison. Live updates resume when you close the overview.
 
 ## Context
 

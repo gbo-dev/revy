@@ -1,0 +1,229 @@
+namespace revy
+
+priv struct Group {
+    name: str
+    files: Vec<u64> = []
+    created: u64 = 0
+    deleted: u64 = 0
+    viewed: u64 = 0
+    lines: Totals = Totals {}
+}
+
+priv struct Scope {
+    groups: Vec<Group> = []
+    count: u64 = 0
+    group: u64 = 0
+    item: u64 = 0
+    browsing: bool = false
+}
+
+// A single category per path keeps the sum of the groups equal to the inventory.
+// Prefer specific roles over generic file extensions.
+priv fn category(path: str) -> str {
+    let lower = std.text.lower(path)
+    let parts = lower.split("/")
+    let name = parts[parts.len()-1]
+    let ext = extension(name)
+    for manifest in ["package.json", "package.blood", "package-lock.json", "pnpm-lock.yaml", "bun.lockb",
+                     "go.mod", "go.sum", "go.work", "go.work.sum", "cargo.toml", "pyproject.toml", "pipfile",
+                     "pom.xml", "build.gradle", "build.gradle.kts", "gemfile", "composer.json",
+                     "deno.json", "requirements.txt", "mix.exs", "package.swift", "package.resolved"] {
+        if name == manifest { return "Dependencies" }
+    }
+    if name.ends_with(".lock") || ext == "csproj" { return "Dependencies" }
+    for i in 0..parts.len()-1 {
+        let dir = parts[i]
+        if dir == "migrations" || dir == "migration" || dir == "migrate" { return "Migrations" }
+        if dir == "test" || dir == "tests" || dir == "__tests__" || dir == "spec" || dir == "e2e" { return "Tests" }
+        if dir == "infra" || dir == "infrastructure" || dir == "terraform" || dir == "k8s" ||
+           dir == "kubernetes" || dir == "deploy" || dir == "helm" || dir == ".circleci" ||
+           (dir == ".github" && parts[i+1] == "workflows") { return "Infrastructure" }
+        if dir == "docs" || dir == "doc" { return "Docs" }
+    }
+    if name.starts_with("test_") || name.contains("_test.") || name.contains(".test.") ||
+       name.contains("_spec.") || name.contains(".spec.") || name.ends_with("test.java") ||
+       name.ends_with("test.kt") || name.ends_with("tests.cs") { return "Tests" }
+    if name.starts_with("dockerfile") || name == "containerfile" || name == ".gitlab-ci.yml" ||
+       name == "jenkinsfile" || name.starts_with("docker-compose.") || name == "compose.yaml" ||
+       name == "compose.yml" || ext == "tf" || ext == "tfvars" { return "Infrastructure" }
+    if name.starts_with("readme") || name.starts_with("license") || ext == "md" || ext == "mdx" ||
+       ext == "rst" || ext == "adoc" { return "Docs" }
+    if name.starts_with(".") || name.contains(".config.") || name == "makefile" || name == "justfile" ||
+       ext == "json" || ext == "toml" || ext == "yaml" || ext == "yml" || ext == "ini" ||
+       ext == "conf" || ext == "cfg" || ext == "xml" { return "Configuration" }
+    for code in ["blood", "rs", "go", "c", "cc", "cpp", "h", "hpp", "cs", "zig", "swift", "m",
+                 "java", "kt", "scala", "js", "ts", "jsx", "tsx", "mjs", "cjs", "vue", "svelte",
+                 "py", "rb", "php", "lua", "sh", "bash", "zsh", "sql", "css", "scss", "html",
+                 "ex", "exs", "hs", "dart"] {
+        if ext == code { return "Source" }
+    }
+    "Other"
+}
+
+priv fn build_scope(files: Vec<File>) -> Scope {
+    let groups: Vec<Group> = []
+    for name in ["Source", "Tests", "Dependencies", "Configuration", "Migrations", "Infrastructure", "Docs", "Other"] {
+        groups.push(Group { name: name.clone() })
+    }
+    let scope = Scope {}
+    for i in 0..files.len() {
+        let f = files[i]
+        if f.status == "-" { continue } // A held watch snapshot left the comparison.
+        let kind = category(f.path)
+        for group in mut groups {
+            if group.name != kind { continue }
+            group.files.push(i)
+            scope.count += 1
+            if f.status == "A" { group.created += 1 }
+            if f.status == "D" { group.deleted += 1 }
+            if f.mark == .Viewed { group.viewed += 1 }
+            group.lines.added += f.lines.added
+            group.lines.removed += f.lines.removed
+            if f.lines.partial { group.lines.partial = true }
+            break
+        }
+    }
+    for group in groups {
+        if !group.files.is_empty() { scope.groups.push(group.clone()) }
+    }
+    scope
+}
+
+priv fn scope_key(mut s: Review, key: u32, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let browsing = s.search.scope.browsing
+    let group = s.search.scope.group
+    let count = s.search.scope.groups.len()
+    let back = key == terminal.KEY_ESCAPE || key == 'h' || key == terminal.KEY_LEFT
+    if back && browsing { s.search.scope.browsing = false; return }
+    if key == 's' || back {
+        s.search.prompt = .Closed
+        s.search.scope = Scope {}
+        return
+    }
+    if count == 0 { return }
+    if key == terminal.KEY_ENTER || key == 'l' || key == terminal.KEY_RIGHT {
+        if !browsing { s.search.scope.browsing = true; return }
+        let file = s.search.scope.groups[group].files[s.search.scope.item]
+        s.search.prompt = .Closed
+        s.search.scope = Scope {}
+        if file != s.file { open_file(mut s, file, mut io) }
+        else { follow_file(mut s.tree, file) }
+        s.sidebar_active = false
+        return
+    }
+    let limit = if browsing { s.search.scope.groups[group].files.len() } else { count }
+    let at = if browsing { s.search.scope.item } else { group }
+    if key == 'j' || key == terminal.KEY_DOWN { at = std.num.min(limit-1, at+1) }
+    if (key == 'k' || key == terminal.KEY_UP) && at > 0 { at -= 1 }
+    if key == 'g' { at = 0 }
+    if key == 'G' { at = limit-1 }
+    if browsing { s.search.scope.item = at }
+    else if group != at { s.search.scope.group = at; s.search.scope.item = 0 }
+}
+
+priv fn scope_lines(t: Totals) -> str {
+    let flag = if t.partial { "~" } else { "" }
+    "$flag+${t.added} -${t.removed}"
+}
+
+priv fn file_count(count: u64) -> str {
+    if count == 1 { "1 file" } else { "$count files" }
+}
+
+priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64) {
+    let full = width >= 55
+    let header = if full { "Category         Files   New  Del  Viewed  Lines" }
+                 else if width >= 26 { "Category         Files  Lines" } else { "Category" }
+    put(mut g, 2, 1, width-2, header, plain(8))
+    let start = std.num.max(height, scope.group+1)-height
+    for i in start..std.num.min(start+height, scope.groups.len()) {
+        let group = scope.groups[i]
+        let y = 2+i-start
+        let style = if i == scope.group { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
+        if i == scope.group { put(mut g, 0, y, 1, "›", plain(6)) }
+        put(mut g, 2, y, 15, group.name, style)
+        let right = std.num.min(width, 24)
+        let _ = terminal.put_u64(mut g, right-5, y, 5, group.files.len(), plain(0))
+        if full {
+            let _ = terminal.put_u64(mut g, 25, y, 5, group.created, plain(2))
+            let _ = terminal.put_u64(mut g, 30, y, 5, group.deleted, plain(1))
+            let _ = terminal.put_u64(mut g, 35, y, 8, group.viewed, plain(0))
+        }
+        let x: u64 = if full { 45 } else { 26 }
+        if width > x { put(mut g, x, y, width-x, scope_lines(group.lines), plain(0)) }
+    }
+}
+
+priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height: u64) {
+    let scope = s.search.scope
+    let group = scope.groups[scope.group]
+    let title = if x > 0 { "${group.name}  ${file_count(group.files.len())}" }
+                else { "${group.name}  ${scope_lines(group.lines)}  ${group.created} new  ${group.deleted} deleted" }
+    put(mut g, x+1, 1, width-1, title, plain(6))
+    let start = std.num.max(height, scope.item+1)-height
+    for i in start..std.num.min(start+height, group.files.len()) {
+        let f = s.files[group.files[i]]
+        let y = 2+i-start
+        let selected = scope.browsing && i == scope.item
+        let style = if selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
+        if selected { put(mut g, x, y, 1, "›", plain(6)) }
+        let mark = match f.mark { .Viewed => "✓", .Partial => "◐", .Pending => "·", .Changed => "!", .Unread => " " }
+        put(mut g, x+1, y, 1, mark, plain(6))
+        put(mut g, x+3, y, 1, f.status, plain(if f.status == "A" { 2 } else if f.status == "D" { 1 } else { 3 }))
+        let stat = if f.binary { "binary" } else if f.lines.partial { "~" } else { scope_lines(f.lines) }
+        let reserve = if width >= stat.len()+16 { stat.len()+2 } else { 0 }
+        let _ = put_path(mut g, x+5, y, width-6-reserve, f.label, style)
+        if reserve > 0 { put(mut g, x+width-reserve, y, stat.len(), stat, plain(8)) }
+    }
+}
+
+priv fn draw_scope(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
+    let scope = s.search.scope
+    let split: u64 = if w >= 108 { 62 } else { 0 }
+    let partial = if s.totals.partial { "  ~ incomplete line counts" } else { "" }
+    let title = "Scope  ${file_count(scope.count)}  ${scope_lines(s.totals)}$partial"
+    put(mut g, 1, 0, w-1, title, pen(6, terminal.ATTR_BOLD))
+    if scope.count == 0 { put(mut g, 1, 1, w-1, "No current changes", plain(8)) }
+    else if h == 3 {
+        let group = scope.groups[scope.group]
+        let label = if scope.browsing { s.files[group.files[scope.item]].label } else { group.name }
+        let _ = put_path(mut g, 1, 1, w-2, label, pen(6, terminal.ATTR_REVERSE))
+    } else {
+        if split > 0 || !scope.browsing {
+            scope_groups(mut g, scope, if split > 0 { split } else { w }, h-3)
+        }
+        if split > 0 || scope.browsing { scope_files(mut g, s, split, w-split, h-3) }
+    }
+    let hint = if scope.browsing { "Enter open  Esc groups  j/k move  s close" } else { "Enter files  Esc close  j/k move" }
+    put(mut g, 1, h-1, w-1, hint, plain(6))
+}
+
+test "scope uses path roles before extensions and keeps unmatched files visible" {
+    assert category("src/Main.RS") == "Source"
+    assert category("lib/handler_test.go") == "Tests"
+    assert category("tests/fixtures/example.json") == "Tests"
+    assert category("ui/Button.spec.tsx") == "Tests"
+    assert category("web/package-lock.json") == "Dependencies"
+    assert category("package.blood") == "Dependencies"
+    assert category("vite.config.ts") == "Configuration"
+    assert category("db/migrations/013.sql") == "Migrations"
+    assert category(".github/workflows/test.yml") == "Infrastructure"
+    assert category("README.md") == "Docs"
+    assert category("image.png") == "Other"
+}
+
+test "scope preserves file indices, partial counts and verified marks without a vanished watch path" {
+    let files: Vec<File> = [
+        File { path: "test/a.go", label: "a", fresh: false, status: "D", lines: Totals { removed: 3 }, mark: .Viewed },
+        File { path: "x.go", label: "x", fresh: false, lines: Totals { added: 5 } },
+        File { path: "test/b.go", label: "b", fresh: true, status: "A", mark: .Pending },
+        File { path: "old.go", label: "old", fresh: false, status: "-" }
+    ]
+    let scope = build_scope(files)
+    assert scope.count == 3 && scope.groups.len() == 2
+    assert scope.groups[0].files[0] == 1 && scope.groups[0].lines.added == 5
+    let tests = scope.groups[1]
+    assert tests.files[0] == 0 && tests.files[1] == 2
+    assert tests.deleted == 1 && tests.created == 1 && tests.viewed == 1
+    assert tests.lines.partial && tests.lines.removed == 3
+}

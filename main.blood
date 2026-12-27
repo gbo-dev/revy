@@ -223,6 +223,12 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         io.at += 1
         s.notice = ""
         s.search.distance = 0
+        if s.search.prompt == .Scope {
+            if motion == 'q' { return .Quit }
+            scope_key(mut s, motion, mut io)
+            io.last = Frame {}
+            continue
+        }
         if s.search.prompt == .Report {
             if motion == 'q' { return .Quit }
             if motion == 'j' || motion == terminal.KEY_DOWN { s.search.selected += 1 }
@@ -252,6 +258,12 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
         }
         if motion == 'q' { return .Quit }
+        if motion == 's' {
+            s.search.scope = build_scope(s.files)
+            s.search.prompt = .Scope
+            io.last = Frame {}
+            continue
+        }
         if motion == 'F' {
             final_check(mut s, mut io)
             io.last = Frame {}

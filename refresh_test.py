@@ -369,3 +369,35 @@ with tempfile.TemporaryDirectory() as directory:
             os.write(fd, b"\x0b")
             read_until(fd, b"updated-a")
     print("Moving historical references stay pinned until successful refresh")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    (root / "app.go").write_text("ORIGINAL\n")
+    (root / "app_test.go").write_text("REMOVED_TEST\n")
+    git("add", ".")
+    git("commit", "-qm", "scope base")
+    (root / "app.go").write_text("APP_SOURCE\nSECOND_LINE\n")
+    (root / "app_test.go").unlink()
+    (root / "new_test.go").write_text("ADDED_TEST\n")
+    (root / "package.json").write_text("{}\n")
+    (root / "big.bin").write_bytes(b"x" * 1048577)
+    for width in [80, 120]:
+        with viewer(root, width=width) as fd:
+            read_until(fd, b"q quit")
+            os.write(fd, b"s")
+            report = read_until(fd, b"Esc close")
+            assert b"Scope  5 files  ~+4 -2" in report, report
+            assert b"Source" in report and b"Tests" in report and b"Dependencies" in report
+            assert (b"app.go" in report) == (width == 120)
+            os.write(fd, b"j\r")
+            paths = read_until(fd, b"Esc groups")
+            assert b"new_test.go" in paths and b"app_test.go" in paths, paths
+            os.write(fd, b"j\r")
+            read_until(fd, b"ADDED_TEST")
+            os.write(fd, b"s")
+            read_until(fd, b"Esc close")
+            os.write(fd, b"\x1b")
+            read_until(fd, b"ADDED_TEST")
+    print("Scope groups, partial totals and file jumps passed")

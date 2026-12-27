@@ -5,7 +5,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
     let comparison = s.comparison.clone()
     let badge = pin_history(mut comparison, mut io)?
     let files = list_files(comparison, mut io, mut totals)?
-    count_new(files, mut totals)
+    count_new(mut files, mut totals)
     let next = Review { files: move files, totals: move totals, comparison: move comparison, dir: s.dir.clone(), focus: s.focus, help: s.help, sidebar_active: s.sidebar_active, panel: s.panel }
     next.branch = move badge
     if s.comparison.stacked {
@@ -78,7 +78,7 @@ priv fn refresh(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys
 priv fn watch_update(mut s: Review, mut io: Console) needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let totals = Totals {}
     let files = list_files(s.comparison, mut io, mut totals)?
-    count_new(files, mut totals)
+    count_new(mut files, mut totals)
     let next = Review { files: move files, dir: s.dir.clone() }
     restore_marks(mut next)?
     let current = s.files[s.file]

@@ -1,6 +1,14 @@
 namespace revy
 
-priv struct File { path: str, label: str, fresh: bool, status: str = "M", mark: Mark = .Unread }
+priv struct File {
+    path: str
+    label: str
+    fresh: bool
+    status: str = "M"
+    mark: Mark = .Unread
+    lines: Totals = Totals { partial: true }
+    binary: bool = false
+}
 priv struct Row {
     left: str = ""
     right: str = ""

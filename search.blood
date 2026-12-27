@@ -1,7 +1,7 @@
 namespace revy
 
 @derive(Copy, Eq)
-priv enum Prompt { Closed, Find, Files, Note, Notes, Report }
+priv enum Prompt { Closed, Find, Files, Note, Notes, Report, Scope }
 
 @derive(Copy)
 priv struct Candidate { file: u64, score: u64 }
@@ -11,6 +11,7 @@ priv enum Scan { Text, Outstanding, AllMarks }
 
 priv struct Search {
     prompt: Prompt = .Closed
+    scope: Scope = Scope {}
     report: Vec<str> = []
     notes: Vec<str> = []
     input: str = ""

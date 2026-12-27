@@ -7,18 +7,20 @@ priv struct Colors { start: u32 = 0, end: u32 = 0, ascii: bool = true }
 @derive(Copy)
 priv struct Token { start: u16, end: u16, color: u8 }
 
-priv fn language(path: str) -> view str {
+priv fn extension(path: str) -> view str {
     let i = path.len()
     while i > 0 {
         i -= 1
         if path.byte(i) == '/' { break }
         if path.byte(i) == '.' {
-            let ext = path[i + 1..path.len()]
-            if ext == "zig" { return "generic" }
             return path[i + 1..path.len()]
         }
     }
     ""
+}
+
+priv fn language(path: str) -> view str {
+    if path.ends_with(".zig") { "generic" } else { extension(path) }
 }
 
 priv fn tone_color(tone: syntax.Tone) -> u8 {

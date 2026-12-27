@@ -166,6 +166,12 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let w = screen.cols.to_u64()
     let h = screen.rows.to_u64()
     if h < 3 || w < 20 { terminal.clear(mut screen.grid); last = Frame {}; return }
+    if s.search.prompt == .Scope {
+        terminal.clear(mut screen.grid)
+        draw_scope(mut screen.grid, s, w, h)
+        last = Frame {}
+        return
+    }
     if s.search.prompt == .Report {
         terminal.clear(mut screen.grid)
         let count = s.search.report.len()
@@ -421,7 +427,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/k files", "Ctrl+h/l stack", "f    find file",
         "/    search", "n/N  next/previous",
-        "Review", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
+        "Review", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh", "R    check marks", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",

@@ -48,7 +48,7 @@ main  README.md  +5 −4          ● watching    2 changed    8/23 viewed
 
 ### Make scope easy to inspect
 
-Extend the existing aggregate totals with a one-key overview. Group source, tests, dependencies, configuration, migrations and infrastructure. Show new and deleted files and jump from a group to its files. Preserve incomplete-count indicators. Explore bounded rename detection so moves are easier to distinguish from rewrites.
+Explore bounded rename detection so moves are easier to distinguish from rewrites.
 
 Later, try optional expected paths such as `revy --expect 'src/auth/**' --expect 'tests/auth/**'`. Surface files outside that scope and keep them visible. Avoid automatic risk scores or approval based on a path.
 
