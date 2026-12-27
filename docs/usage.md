@@ -22,6 +22,7 @@ Git resolves revisions. Working-tree comparisons include non-ignored untracked f
 | Keys | Action |
 | --- | --- |
 | j / k or ↓ / ↑ | Move down / up in the focused pane |
+| i / I | Edit a local line note / browse notes on this patch |
 | V | Start line selection. Extend with j/k, choose the old/new side with h/l and cancel with Esc |
 | y | Copy selected lines or the active file path via terminal OSC 52 |
 | T | Switch light and dark diff colors |
@@ -81,6 +82,12 @@ Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch,
 Type `/` and a literal, case-sensitive query. Matches on screen light up as you type. Press Enter to find the first match starting at the top of the pane. Search includes both sides and context lines, skips patch headers and wraps around the review. Multiple hits on a row share one stop. Press `n` or `N` to continue. Revy checks other patches on demand, so a miss can require one Git invocation per remaining file. Esc can interrupt the scan even while Git is reading a patch.
 
 Press `f` or Ctrl+p and type part of a path. Letters must appear in order. For example, `rvw` matches `src/review.go`. The picker ignores ASCII case and favors filename matches, consecutive letters and word starts. Move with Ctrl+n / Ctrl+p or the arrow keys. Enter opens the selection and Esc returns to the diff.
+
+## Local notes
+
+Press `i` to annotate the same row that scrolling, search or a hunk jump targets. Enter saves and Esc cancels. Clear the text and press Enter to delete. Press `I` to browse the current file’s notes, move with j/k and press Enter to jump. Expand full context if the target is outside the visible patch.
+
+Notes are plain text stored locally in the review state directory under `notes/`, keyed by file and exact patch. Reopening the same patch restores its notes. Different versions keep separate notes. Each patch has a 64 KiB limit. PR mode uses the same local notes and does not publish them.
 
 ## Copying
 

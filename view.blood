@@ -158,6 +158,18 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         last = Frame { cols: w, rows: h }
         return
     }
+    if s.search.prompt == .Notes {
+        terminal.clear(mut screen.grid)
+        put(mut screen.grid, 1, 0, w-1, "Local notes  old,new   ${s.files[s.file].label}", plain(6))
+        let first = std.num.max(h-2, s.search.selected+1) - (h-2)
+        for i in first..std.num.min(first+h-2, s.search.notes.len()) {
+            let style = if i == s.search.selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
+            put(mut screen.grid, 1, i-first+1, w-2, terminal.sanitize_visible(s.search.notes[i].replace("\t", "  ")), style)
+        }
+        put(mut screen.grid, 1, h-1, w-1, "j/k move   Enter jump   Esc close", plain(6))
+        last = Frame { cols: w, rows: h }
+        return
+    }
     if s.search.prompt == .Files {
         terminal.clear(mut screen.grid)
         let count = s.search.choices.len()
@@ -302,6 +314,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         put(mut screen.grid, 0, h-1, w, " $side  j/k extend  h/l side  y copy  Esc cancel", accent)
         return
     }
+    if s.search.prompt == .Note {
+        let _ = terminal.put_str_fit(mut screen.grid, 0, h-1, w, "Local note  ${s.search.input}▏", accent, .Left)
+        return
+    }
     if s.search.prompt == .Find {
         put(mut screen.grid, 0, h - 1, w, "/${s.search.input}▏", accent)
         return
@@ -343,6 +359,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             "  [ ] =      Old / new / both panes",
             "  /  n/N     Search and step through matches",
             "  Space      Mark viewed and advance in diff",
+            "  i / I      Edit / browse local patch notes",
             "  T          Switch light / dark",
             "  V          Select lines           y copy / path",
             "  m          Toggle hunk viewed and advance",

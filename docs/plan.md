@@ -2,7 +2,7 @@
 
 ## Limitations
 
-Patch parsing and syntax highlighting run on the UI thread. Long lines clip, renames appear as removal and addition, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
+Patch parsing and syntax highlighting run on the UI thread. Long lines clip unless wrapping is enabled, renames appear as removal and addition, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
 
 ## Formal verification after the core features settle
 
@@ -22,4 +22,4 @@ Use generated patch examples for source coordinates and terminal escaping. Keep 
 
 Revisit showing changes since the last view if the changed indicator proves insufficient. A fingerprint detects a change but cannot recover earlier text. Decide whether retaining source is worth the privacy and memory cost, how long to keep it and what to show when it is unavailable. Keep all work within the running review. No daemon or background watcher after exit.
 
-Add remote review adapters after local review works well. Anchor drafts to a revision, side and line, and surface outdated comments before publishing. Keep provider-specific behavior outside the renderer.
+PR snapshots currently support GitHub-style pull refs on origin and local notes. Remote publishing remains deferred. Anchor drafts to a revision, side and line, and surface outdated comments before publishing. Keep provider-specific behavior outside the renderer.

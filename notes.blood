@@ -1,0 +1,79 @@
+namespace revy
+
+// The state directory already scopes the review to its working directory.
+// Include the path and both Git identities via the original patch fingerprint.
+priv fn note_path(s: Review) -> str {
+    "${s.dir}/notes/${fingerprint(s.files[s.file].path)}-${s.patch_id}"
+}
+
+priv fn note_key(row: Row) -> str {
+    "${row.old_line},${row.new_line}\t"
+}
+
+priv fn read_notes(s: Review) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let path = note_path(s)
+    if !std.sys.Fs.exists(path)? { return "" }
+    let info = std.sys.Fs.stat(path)?
+    if info.kind != .File || info.len > 65536 { fail std.sys.io_of(std.os.EFBIG, path) }
+    std.sys.Fs.read_text(path)?
+}
+
+priv fn begin_note(mut s: Review, browse: bool) needs { std.sys.Fs } {
+    if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME for notes"; return }
+    let notes = read_notes(s) catch {
+        std.sys.IoError { .. } => { s.notice = "Cannot read notes"; return },
+        std.Malformed { .. } => { s.notice = "Invalid notes"; return }
+    }
+    if browse {
+        if notes.is_empty() { s.notice = "No notes on this patch"; return }
+        s.search.notes = notes.lines()
+        s.search.selected = 0
+        s.search.prompt = .Notes
+        return
+    }
+    let row = s.rows[s.cursor]
+    if row.marker { s.notice = "Choose a source row"; return }
+    let key = note_key(row)
+    s.search.input = ""
+    for line in notes.lines() {
+        if line.starts_with(key) { s.search.input = terminal.sanitize_visible(line[key.len()..]); break }
+    }
+    s.search.prompt = .Note
+}
+
+priv fn save_note(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let notes = read_notes(s)?
+    let key = note_key(s.rows[s.cursor])
+    let output = ""
+    for line in notes.lines() {
+        if !line.is_empty() && !line.starts_with(key) { output.push(line); output.push("\n") }
+    }
+    if !s.search.input.trim().is_empty() {
+        output.push(key)
+        output.push(terminal.sanitize_visible(s.search.input))
+        output.push("\n")
+    }
+    if output.len() > 65536 { fail std.sys.io_of(std.os.EFBIG, "notes") }
+    std.sys.Fs.make_dir_all("${s.dir}/notes")?
+    std.sys.Fs.write_atomic(note_path(s), output)?
+    s.notice = if s.search.input.trim().is_empty() { "Note cleared" } else { "Note saved locally" }
+    s.search.prompt = .Closed
+}
+
+priv fn note_jump(mut s: Review) {
+    let note = s.search.notes[s.search.selected]
+    let end = note.find("\t") ?? note.len()
+    let split = note.find(",") ?? note.len()
+    if split >= end { s.notice = "Invalid note"; return }
+    let old = std.num.parse_u64(note[0..split]) ?? std.u64.MAX
+    let new = std.num.parse_u64(note[split+1..end]) ?? std.u64.MAX
+    for i in 0..s.rows.len() {
+        if s.rows[i].old_line == old && s.rows[i].new_line == new {
+            s.cursor = i
+            s.top = i
+            s.notice = terminal.sanitize_visible(note[end+1..])
+            return
+        }
+    }
+    s.notice = "Note outside this view. Press a for full context"
+}

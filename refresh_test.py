@@ -216,3 +216,27 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"e")
         read_until(fd, b"read-only")
     print("Stack navigation and local PR snapshot passed")
+
+    # Notes stay local and cannot silently follow the next patch.
+    with viewer(root, "pr", "42", "stack-base") as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"iCheck this line\r")
+        read_until(fd, b"Note saved locally")
+    with viewer(root, "pr", "42", "stack-base") as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"I")
+        read_until(fd, b"Check this line")
+        os.write(fd, b"\r")
+        read_until(fd, b"Check this line")
+    file.write_text("long " * 25 + "WRAPPED_END\n")
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"I")
+        read_until(fd, b"No notes on this patch")
+        os.write(fd, b"W")
+        read_until(fd, b"ED_END")
+        os.write(fd, b"V")
+        read_until(fd, b"j/k extend")
+        os.write(fd, b"hy")
+        read_until(fd, b"U1RBQ0tfVFdP")  # OSC 52 payload for STACK_TWO
+    print("Local notes, soft wrap and selection clipboard passed")

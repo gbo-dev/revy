@@ -1,13 +1,14 @@
 namespace revy
 
 @derive(Copy, Eq)
-priv enum Prompt { Closed, Find, Files }
+priv enum Prompt { Closed, Find, Files, Note, Notes }
 
 @derive(Copy)
 priv struct Candidate { file: u64, score: u64 }
 
 priv struct Search {
     prompt: Prompt = .Closed
+    notes: Vec<str> = []
     input: str = ""
     query: str = ""
     choices: Vec<Candidate> = []
@@ -111,10 +112,24 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
 
 priv fn prompt_key(mut s: Review, code: u32, mods: u8, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let files = s.search.prompt == .Files
+    let notes = s.search.prompt == .Notes
+    if notes && (code == 'j' || code == terminal.KEY_DOWN || code == 'k' || code == terminal.KEY_UP) {
+        if code == 'j' || code == terminal.KEY_DOWN { s.search.selected = std.num.min(s.search.selected+1, s.search.notes.len()-1) }
+        else if s.search.selected > 0 { s.search.selected -= 1 }
+        return
+    }
     if code == terminal.KEY_ESCAPE || (mods == terminal.MOD_CTRL && code == 'c') {
         s.search.prompt = .Closed
     } else if code == terminal.KEY_ENTER {
+        if s.search.prompt == .Note {
+            save_note(mut s) catch {
+                std.sys.IoError { .. } => { s.notice = "Cannot save note"; s.search.prompt = .Closed },
+                std.Malformed { .. } => { s.notice = "Invalid notes"; s.search.prompt = .Closed }
+            }
+            return
+        }
         s.search.prompt = .Closed
+        if notes { note_jump(mut s); return }
         if files {
             if s.search.choices.is_empty() { s.notice = "No matching files"; return }
             let file = s.search.choices[s.search.selected].file
@@ -129,7 +144,8 @@ priv fn prompt_key(mut s: Review, code: u32, mods: u8, mut io: Console) needs { 
             if !s.search.input.is_empty() { s.search.query = s.search.input.clone() }
             seek(mut s, false, true)
         }
-    } else if code == terminal.KEY_DOWN || (mods == terminal.MOD_CTRL && code == 'n') {
+    } else if notes { return }
+    else if code == terminal.KEY_DOWN || (mods == terminal.MOD_CTRL && code == 'n') {
         if s.search.selected + 1 < s.search.choices.len() { s.search.selected += 1 }
     } else if code == terminal.KEY_UP || (mods == terminal.MOD_CTRL && code == 'p') {
         if s.search.selected > 0 { s.search.selected -= 1 }
