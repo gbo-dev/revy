@@ -92,3 +92,17 @@ test "the configured split applies to the space remaining after the sidebar" {
     assert terminal.cell_text(screen.grid, 24, 0) == "┬"
     assert terminal.cell_text(screen.grid, 62, 0) == "┬"
 }
+
+test "automatic sidebar fits rendered tree labels and stays stable across folds" {
+    let s = Review { files: [] }
+    add_files(mut s.files, "a.go\x00", true)
+    s.tree = build_tree(s.files, Tree {})
+    assert sidebar_width(s, 160) == 16
+    add_files(mut s.files, "src/日本語_test.go\x00", true)
+    s.tree = build_tree(s.files, Tree {})
+    assert sidebar_width(s, 160) == 21
+    fold(mut s.tree, true)
+    assert sidebar_width(s, 160) == 21
+    s.comparison.layout.file_width = 32
+    assert sidebar_width(s, 160) == 32
+}

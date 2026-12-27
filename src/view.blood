@@ -181,7 +181,10 @@ priv fn split_fits(s: Review, width: u64) -> bool {
 priv fn sidebar_width(s: Review, width: u64) -> u64 {
     if s.focus { return 0 }
     let tree = file_columns(s.comparison.layout, width)
-    if s.panel == 0 && s.comparison.layout.file_width == 0 && !split_fits(s, width-tree) { return 0 }
+    if s.comparison.layout.file_width == 0 {
+        tree = std.num.min(tree, s.tree.columns + (if s.comparison.layout.borders { 1 } else { 0 }))
+        if s.panel == 0 && !split_fits(s, width-tree) { return 0 }
+    }
     tree
 }
 

@@ -16,6 +16,7 @@ priv struct Node {
 }
 
 priv struct Tree {
+    columns: u64 = 16
     nodes: Vec<Node> = []
     leaves: Vec<u64> = []
     visible: Vec<u64> = []
@@ -104,6 +105,10 @@ priv fn build_tree(files: Vec<File>, previous: Tree, file: u64 = 0, compact: boo
                 t.nodes[i].name = move name
             }
         }
+    }
+    // Include folded children so browsing never shifts the diff sideways.
+    for n in t.nodes {
+        if !n.joined { t.columns = std.num.max(t.columns, 5 + 2*n.depth + std.text.str_width(n.name)) }
     }
     let target = if file < t.leaves.len() { t.leaves[file] } else { 0 }
     if previous.selected < previous.visible.len() {
