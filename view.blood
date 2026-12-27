@@ -229,7 +229,15 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         terminal.clear(mut screen.grid)
         if edge > 0 { outline(mut screen.grid, w, h - 2, sidebar, mid) }
         if sidebar > 0 {
-            put(mut screen.grid, 1, 0, sidebar - 2, " [1] Files · ${s.files.len()} ", if s.sidebar_active { accent } else { plain(8) })
+            let plus = "+${s.totals.added}"
+            let minus = "-${s.totals.removed}"
+            let flag = if s.totals.partial { "~" } else { "" }
+            let title = "[1] Files · ${s.files.len()} $flag"
+            let x = terminal.put_str_clipped(mut screen.grid, 1, 0, sidebar - 2, title, if s.sidebar_active { accent } else { plain(8) })
+            if x + plus.len() + minus.len() + 1 <= sidebar {
+                put(mut screen.grid, x, 0, plus.len(), plus, plain(2))
+                put(mut screen.grid, x + plus.len() + 1, 0, minus.len(), minus, plain(1))
+            }
             draw_tree(mut screen.grid, mut s.tree, s.files, s.file, s.sidebar_active, sidebar, height, edge)
         }
         let title = if s.sidebar_active { plain(8) } else { accent }

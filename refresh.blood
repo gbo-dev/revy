@@ -1,8 +1,10 @@
 namespace revy
 
 priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let files = list_files(s.comparison, mut io)?
-    let next = Review { files: move files, comparison: s.comparison.clone(), dir: s.dir.clone(), focus: s.focus, help: s.help, sidebar_active: s.sidebar_active, panel: s.panel }
+    let totals = Totals {}
+    let files = list_files(s.comparison, mut io, mut totals)?
+    count_new(files, mut totals)
+    let next = Review { files: move files, totals: move totals, comparison: s.comparison.clone(), dir: s.dir.clone(), focus: s.focus, help: s.help, sidebar_active: s.sidebar_active, panel: s.panel }
     if next.files.is_empty() { return next }
     next.branch = terminal.sanitize_visible(s.comparison.rev)
     restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }

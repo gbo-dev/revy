@@ -55,10 +55,11 @@ priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool, ex
     result.stdout
 }
 
-priv fn list_files(c: Comparison, mut io: Console) -> Vec<File> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn list_files(c: Comparison, mut io: Console, mut totals: Totals) -> Vec<File> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let tracked = std.sys.command("git")
     tracked.args = diff_args(c)
-    tracked.args.push("--name-status")
+    tracked.args.push("--raw")
+    tracked.args.push("--numstat")
     tracked.args.push("-z")
     tracked.args.push(c.rev.clone())
     tracked.args.push("--")
@@ -74,10 +75,10 @@ priv fn list_files(c: Comparison, mut io: Console) -> Vec<File> needs { std.sys.
             std.sys.IoError { kind, path } => { second.abort(); fail std.sys.io(kind, path) },
             std.sys.Nonzero { output } => { second.abort(); fail std.sys.Nonzero { output: move output } }
         }
-        add_files(mut files, names, false)
+        tracked_files(mut files, names, mut totals)
         add_files(mut files, finish_git(move second, mut io, false)?, true)
     } else {
-        add_files(mut files, finish_git(move first, mut io, false)?, false)
+        tracked_files(mut files, finish_git(move first, mut io, false)?, mut totals)
     }
     files
 }

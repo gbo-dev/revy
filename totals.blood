@@ -1,0 +1,57 @@
+namespace revy
+
+@derive(Copy)
+priv struct Totals { added: u64 = 0, removed: u64 = 0, partial: bool = false }
+
+// --raw --numstat -z emits all metadata/path pairs before the statistics.
+// A path can contain tabs or newlines, so consume only the two count fields.
+priv fn tracked_files(mut files: Vec<File>, data: str, mut totals: Totals) {
+    let status = ""
+    for field in data.split("\x00") {
+        if field.is_empty() { continue }
+        if !status.is_empty() {
+            files.push(File { path: field.clone(), label: terminal.sanitize_visible(field), fresh: false, status: status.clone() })
+            status = ""
+        } else if field.starts_with(":") {
+            status = field[field.len()-1..].clone()
+        } else {
+            let first = field.find("\t") ?? field.len()
+            if first == field.len() { continue }
+            let rest = field[first+1..]
+            let second = rest.find("\t") ?? rest.len()
+            totals.added += std.num.parse_u64(field[0..first]) ?? 0
+            totals.removed += std.num.parse_u64(rest[0..second]) ?? 0
+        }
+    }
+}
+
+priv fn count_new(files: Vec<File>, mut totals: Totals) needs { std.sys.Fs } {
+    let remaining: u64 = 1048576
+    let count: u64 = 0
+    for f in files {
+        if !f.fresh { continue }
+        if count == 128 { totals.partial = true; break }
+        count += 1
+        let info = std.sys.Fs.lstat(f.path) catch { std.sys.IoError { .. } => { totals.partial = true; continue } }
+        if info.kind != .File || info.len > remaining { totals.partial = true; continue }
+        remaining -= info.len
+        let data = std.sys.Fs.read(f.path) catch { std.sys.IoError { .. } => { totals.partial = true; continue } }
+        let lines: u64 = 0
+        let binary = for byte in data {
+            if byte == 0 { break true }
+            if byte == 10 { lines += 1 }
+        } else { false }
+        if !binary && !data.is_empty() {
+            if data[data.len()-1] != 10 { lines += 1 }
+            totals.added += lines
+        }
+    }
+}
+
+test "raw statistics preserve tabs and binary names" {
+    let files: Vec<File> = []
+    let totals = Totals {}
+    tracked_files(mut files, ":a M\x00a\tb\x00:b D\x00image\x004\t3\ta\tb\x00-\t-\timage\x00", mut totals)
+    assert files.len() == 2 && files[0].path == "a\tb" && files[1].status == "D"
+    assert totals.added == 4 && totals.removed == 3
+}

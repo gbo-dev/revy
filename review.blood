@@ -24,6 +24,7 @@ priv fn new_text(row: Row) -> view str {
 priv struct Review {
     files: Vec<File>
     tree: Tree = Tree {}
+    totals: Totals = Totals {}
     branch: str = ""
     comparison: Comparison = Comparison {}
     dir: str = ""
