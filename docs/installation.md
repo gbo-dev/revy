@@ -7,7 +7,7 @@ Revy targets macOS and Arch Linux. You need Git and a UTF-8 terminal to use it. 
 From the root of a Revy checkout, install the pinned toolchain if needed, fetch the packages in [package.lock](../package.lock) and build the executable. The first fetch requires network access.
 
 ```sh
-blood toolchain install 0.0.23
+blood toolchain install 0.0.25
 blood pkg fetch
 just build
 ./revy --help

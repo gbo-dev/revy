@@ -21,15 +21,15 @@ Navigation must allocate zero heap objects during state transitions. Blood enfor
 
 ## Example run
 
-On macOS 27.3 with Blood 0.0.23 and Git 2.54.0, a local `just perf` run measured the following. Timings depend on the machine, Git configuration and filesystem cache. Run the benchmark locally to compare changes.
+On macOS, the same Revy revision (`01e8892`) was built against two Blood releases and their matching locked packages. Each cell gives the median of three benchmark runs, ordered 0.0.23 → 0.0.25. Timings vary with machine load and filesystem cache.
 
-| Fixture | Median launch | Scroll p99 | CPU | Peak RSS |
+| Fixture | Median launch (ms) | Scroll p99 (ms) | CPU (ms) | Peak RSS (MiB) |
 | --- | ---: | ---: | ---: | ---: |
-| Plain text | 24.3 ms | 0.21 ms | 60.5 ms | 5.89 MiB |
-| Rust | 25.4 ms | 0.25 ms | 80.4 ms | 5.97 MiB |
-| Go | 25.6 ms | 0.22 ms | 97.8 ms | 5.97 MiB |
+| Plain text | 18.74 → 22.83 | 0.693 → 0.295 | 64.9 → 67.9 | 5.92 → 5.92 |
+| Rust | 20.66 → 21.48 | 0.287 → 0.294 | 58.3 → 72.2 | 5.95 → 5.97 |
+| Go | 21.49 → 20.95 | 0.235 → 0.389 | 77.3 → 79.3 | 5.97 → 5.97 |
 
-The release executable was 1.62 MiB. All three fixtures passed the idle output check.
+The executable shrank from 1.664 to 1.601 MiB. Both builds passed the idle output check.
 
 ## Verification scope
 
