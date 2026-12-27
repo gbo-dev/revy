@@ -4,6 +4,7 @@ priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --
 
 priv struct Comparison {
     rev: str = "HEAD"
+    requested: str = ""
     stacked: bool = false
     commits: Vec<str> = []
     index: u64 = 0
@@ -44,6 +45,7 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
     if c.pr > 0 && (range || c.stacked) { return .None }
     c.worktree = !c.show && !range && c.pr == 0
     if !c.worktree && c.live { return .None }
+    if !c.worktree && !c.stacked && c.pr == 0 { c.requested = c.rev.clone() }
     .Some(move c)
 }
 

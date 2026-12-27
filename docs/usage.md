@@ -17,7 +17,9 @@ In a stack, Ctrl+l and Ctrl+h advance and go back one commit. Ctrl+j and Ctrl+k 
 
 PR mode fetches only on launch, updating the local `refs/revy/pr/NUMBER` cache. Use an up-to-date base such as `origin/main`. The two commit IDs remain fixed through refresh. Neither the worktree nor the index changes. No comments are sent to the remote.
 
-Git resolves revisions. Working-tree comparisons include non-ignored untracked files. Historical comparisons exclude them and disable editor handoff. Watch mode observes the launch directory recursively and skips Git metadata. Use `r` for changes outside the watched tree or changes to Git references alone. Moving references are resolved by Git on each request.
+Git resolves revisions. Working-tree comparisons include non-ignored untracked files. Historical comparisons exclude them and disable editor handoff. Watch mode observes the launch directory recursively and skips Git metadata. Use `r` for changes outside the watched tree or changes to Git references alone. Working-tree comparisons use the requested revision on each Git read.
+
+For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File changes, context expansion and search all use the same resolved commits, even if a branch moves. Press `r` or `R` to resolve the original names again. If a name disappears or refresh fails, the previous comparison stays open. Three dots keep Git’s merge-base interpretation.
 
 | Keys | Action |
 | --- | --- |

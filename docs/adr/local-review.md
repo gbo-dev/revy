@@ -23,3 +23,5 @@ Watch mode uses Blood's recursive inotify backend on Linux and FSEvents on macOS
 Build the replacement review separately. Keep the selected path and closest working-tree line when available. Keep the last snapshot on Git failure. Empty comparisons remain navigable in watch mode so a new change can restart review.
 
 For watch events with an open patch, build the inventory separately and compare the incoming patch fingerprint without projecting new rows. Keep the existing source rows, tokens, viewport, context and patch identity until an explicit transition. Track the displayed mark separately when the tree has a newer version. A missing path occupies a temporary final slot until another patch opens or the user refreshes.
+
+For historical comparisons, retain the requested revision expression separately from the commit IDs used for Git reads. Resolve the names on a candidate review before listing its files. Publish that review only after loading it successfully. PR and stack endpoints remain fixed for the session.

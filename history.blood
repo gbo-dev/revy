@@ -10,11 +10,11 @@ priv fn history_git(move args: Vec<str>, mut io: Console) -> str needs { std.sys
 
 priv fn prepare_history(mut c: Comparison, mut io: Console) needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     if c.pr > 0 {
-        let base = history_git(["rev-parse", "--verify", "--end-of-options", "${c.rev}^{commit}"], mut io)?
+        let base = resolve_commit(c.rev, mut io)?
         let target = "refs/revy/pr/${c.pr}"
         let _ = history_git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", "+refs/pull/${c.pr}/head:$target"], mut io)?
-        let head = history_git(["rev-parse", "--verify", "$target^{commit}"], mut io)?
-        c.rev = "${base.trim()}...${head.trim()}"
+        let head = resolve_commit(target, mut io)?
+        c.rev = "$base...$head"
     }
     if c.stacked {
         let list = history_git(["rev-list", "--first-parent", "--max-count=257", c.rev.clone(), "--"], mut io)?
@@ -47,4 +47,32 @@ test "stack and PR commands are read-only and reject ambiguous arguments" {
     assert p.pr == 42 && p.rev == "main" && !p.worktree
     assert parse(["pr", "-2"], Layout {}).is_none()
     assert parse(["--stacked", "--watch", "a..b"], Layout {}).is_none()
+}
+
+// Resolve on the candidate review. Failed refreshes leave the active IDs intact.
+priv fn resolve_commit(name: str, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let rev = if name.is_empty() { "HEAD" } else { name }
+    let out = history_git(["rev-parse", "--verify", "--end-of-options", "$rev^{commit}"], mut io)?
+    let id = out.trim()
+    if id.len() != 40 && id.len() != 64 { fail std.sys.io_of(std.os.EINVAL, "commit") }
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        if !digit(c) && (c < 'a' || c > 'f') { fail std.sys.io_of(std.os.EINVAL, "commit") }
+    }
+    id.clone()
+}
+
+priv fn pin_history(mut c: Comparison, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    if c.requested.is_empty() { return terminal.sanitize_visible(c.rev) }
+    if c.show {
+        c.rev = resolve_commit(c.requested, mut io)?
+        return c.rev[0..8].clone()
+    }
+    let at = c.requested.find("..") ?? c.requested.len()
+    if at == c.requested.len() { fail std.sys.io_of(std.os.EINVAL, "range") }
+    let sep = if c.requested[at..].starts_with("...") { "..." } else { ".." }
+    let base = resolve_commit(c.requested[0..at], mut io)?
+    let head = resolve_commit(c.requested[at+sep.len()..], mut io)?
+    c.rev = "$base$sep$head"
+    "${base[0..8]}$sep${head[0..8]}"
 }

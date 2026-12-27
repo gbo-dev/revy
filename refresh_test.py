@@ -330,3 +330,32 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"\x1b")
         read_until(fd, b"NEW_PATH")
     print("Watch retains the displayed patch, context and exact viewed identity")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    for value in ["BASE", "PINNED", "UPDATED"]:
+        for name in ["a", "b"]:
+            token = value.lower() if name == "a" else value
+            (root / name).write_text(f"{token}-{name}\n")
+        git("add", ".")
+        git("commit", "-qm", value)
+    git("branch", "start", "HEAD~2")
+    pinned = subprocess.check_output(["git", "rev-parse", "HEAD~1"], cwd=root)[:8]
+    for args in [("show", "moving"), ("start..moving",), ("start...moving",)]:
+        git("branch", "-f", "moving", "HEAD~1")
+        with viewer(root, *args) as fd:
+            frame = read_until(fd, b"q quit")
+            assert pinned in frame and b"pinned-a" in frame
+            git("branch", "-f", "moving", "HEAD")
+            os.write(fd, b"\x0a")
+            read_until(fd, b"PINNED-b")
+            os.write(fd, b"r")
+            read_until(fd, b"UPDATE")
+            git("branch", "-D", "moving")
+            os.write(fd, b"r")
+            read_until(fd, b"refresh failed")
+            os.write(fd, b"\x0b")
+            read_until(fd, b"updated-a")
+    print("Moving historical references stay pinned until successful refresh")
