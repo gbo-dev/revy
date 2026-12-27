@@ -46,7 +46,7 @@ Run `just profile` or `python3 tests/perf.py --profile` after building. Each row
 
 On macOS the Revy and children columns sample CPU just before quit. Children include Git and toolchain discovery. The total includes shutdown. Each column reports its own median, so the two samples may not add up to the total.
 
-When PATH selects Apple's system Git launcher, Revy asks `/usr/bin/xcrun --find git` for the active toolchain once per terminal session. A failed lookup falls back to Git on PATH. Custom installations and wrappers take precedence as usual. To measure the remaining cost of discovery, compare with the developer toolchain already on PATH in a temporary environment.
+When PATH selects Apple's system Git launcher, Revy looks for Git under the active macOS developer tools link (`/var/db/xcode_select_link`). If that executable is unavailable or `DEVELOPER_DIR` is set, Revy asks `/usr/bin/xcrun --find git` and falls back to Git on PATH if discovery fails. Custom installations and wrappers take precedence as usual. To measure the remaining cost of discovery, compare with the developer toolchain already on PATH in a temporary environment.
 
 ```sh
 just profile

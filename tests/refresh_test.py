@@ -48,6 +48,12 @@ with tempfile.TemporaryDirectory() as directory:
         file.write_text(text + "\n")
         git("add", ".")
         git("commit", "-qm", text)
+    clean = subprocess.run([EXE], cwd=root, capture_output=True, check=True)
+    assert clean.stdout == b"No changes\n", clean
+    (root / "only.txt").write_text("ONLY_UNTRACKED\n")
+    with viewer(root) as fd:
+        read_until(fd, b"ONLY_UNTRACKED")
+    (root / "only.txt").unlink()
     file.write_text("WORKTREE\n")
     for args, base, head in [(("@",), b"COMMITTED", b"WORKTREE"),
                              (("@~1",), b"ORIGINAL", b"WORKTREE"),

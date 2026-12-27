@@ -148,6 +148,13 @@ priv fn git_program(mut io: Console) -> str needs { std.sys.Host, std.os.Libc, s
         if !dir.starts_with("/") { return "git" }
     }
     if (std.sys.which("git", .BinaryOnly) ?? "") != "/usr/bin/git" { return "git" }
+    // The system selection follows xcode-select changes without a cache.
+    // Ask xcrun when the link is unavailable or the caller overrides it.
+    if std.sys.Env.var("DEVELOPER_DIR").is_none() {
+        if std.sys.which("/var/db/xcode_select_link/usr/bin/git", .BinaryOnly) is .Some(path) {
+            return path
+        }
+    }
     let cmd = std.sys.command("/usr/bin/xcrun")
     cmd.args = ["--find", "git"]
     let child = start_git(cmd) catch { std.sys.IoError { .. } => { return "git" } }
