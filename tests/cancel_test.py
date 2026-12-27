@@ -54,7 +54,7 @@ exec "$REAL_GIT" "$@"
     proc = subprocess.Popen([EXE], cwd=root, env=env, stdin=slave, stdout=slave, stderr=slave)
     try:
         read_until(master, b"FIRST_SOURCE")
-        for keys in [b"a", b"\r", b"r", b"\x0c", b"fb.txt\r", b"/TARGET\r"]:
+        for keys in [b"a", b"\r", b"r", b"\x0a", b"fb.txt\r", b"/TARGET\r"]:
             ids.write_text("")
             gate.touch()
             os.write(master, keys)
@@ -80,10 +80,10 @@ exec "$REAL_GIT" "$@"
         read_until(master, b"Enter files")
         os.write(master, b"s")
         read_until(master, b"FIRST_SOURCE")
-        os.write(master, b"\x0c")
+        os.write(master, b"\x0a")
         read_until(master, b"Git failed")
         gate.unlink()
-        os.write(master, b"\x0c")
+        os.write(master, b"\x0a")
         read_until(master, b"OTHER_")
         gate.touch()
         os.write(master, b"r")

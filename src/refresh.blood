@@ -23,7 +23,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         next.branch = "${n - s.comparison.index}/$n ${s.comparison.rev[0..8]}"
     } else if s.comparison.pr > 0 { next.branch = "PR #${s.comparison.pr}" }
     if next.files.is_empty() {
-        if s.comparison.stacked { next.notice = "${next.branch}  No changes  Ctrl+h/l commits  q quit" }
+        if s.comparison.stacked { next.notice = "${next.branch}  No changes  < > commits  q quit" }
         return next
     }
     restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }

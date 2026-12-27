@@ -480,9 +480,20 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
 }
 
 priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
-    let lines: Vec<str> = [
+    // Change only the attribute bits on painted rows. Leave glyphs, links,
+    // wide cells and the underlying diff colors intact.
+    let dim = terminal.pack_cell_a(0, terminal.ATTR_DIM, 0)
+    for row in 0..g.rows {
+        if !terminal.is_row_damaged(g, row) { continue }
+        let cells = std.buf.slice_mut<u64>(mut g.next_a, row*g.cols, (row+1)*g.cols)
+        for cell in mut cells { cell = cell | dim }
+    }
+    let lines: Vec<str> = if !s.help_all { [
+        "Navigation", "j/k  scroll", "J/K  jump hunks", "Ctrl+j/k files", "f    find file", "/    search", "a    full file",
+        "Review", "Space mark & next", "v    toggle viewed", "O    next unviewed", "d    since viewed", "R    check marks", "q    quit"
+    ] } else { [
         "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
-        "J/K  jump hunks", "Ctrl+j/k files", "Ctrl+h/l stack", "f    find file",
+        "J/K  jump hunks", "Ctrl+j/k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
         "Review", "d    since viewed", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
@@ -490,7 +501,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "Context", "a    full file", "Enter expand", "Esc  collapse",
         "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
         "[ ]  old/new", "=    split", "u    unified", "W    wrap", "T    theme"
-    ]
+    ] }
     let width = std.num.min(w, 46)
     let cols: u64 = if width >= 44 { 2 } else { 1 }
     let rows = (lines.len()+cols-1)/cols
@@ -500,7 +511,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
     s.help_top = std.num.min(s.help_top, rows-visible)
     terminal.clear_rect(mut g, ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), (visible+2).to_u16()), plain(0))
     let heading = pen(6, terminal.ATTR_REVERSE)
-    put(mut g, x+1, y, width-2, "Keybindings", heading)
+    put(mut g, x+1, y, width-2, if s.help_all { "All shortcuts" } else { "Keybindings" }, heading)
     for i in 0..lines.len() {
         let row = i % rows
         if row < s.help_top || row >= s.help_top + visible { continue }
@@ -508,7 +519,8 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         let group = line == "Navigation" || line == "Review" || line == "Context" || line == "Layout"
         put(mut g, x+1+(i/rows)*(width/cols), y+1+row-s.help_top, width/cols-2, line, if group { pen(6, terminal.ATTR_BOLD) } else { plain(0) })
     }
-    put(mut g, x+1, y+visible+1, width-2, "j/k scroll  ? back", heading)
+    let hint = if s.help_all { "Tab compact" } else { "Tab more" }
+    put(mut g, x+1, y+visible+1, width-2, if width >= 38 { "$hint   j/k scroll   ? close" } else { "$hint  ? close" }, heading)
 }
 
 test "emphasis excludes the diff sign and shared code" {
@@ -647,4 +659,25 @@ test "footer drops optional mode before shortening the filename" {
     let line = ""
     for x in 0..82 { line.push(terminal.cell_text(screen.grid, x, 5)) }
     assert line.contains(path) && line.contains("0/1 viewed") && !line.contains("Hunks")
+}
+
+test "help dims the review, keeps the popup bright and restores the diff on close" {
+    let file = File { path: "x", label: "x", fresh: false }
+    let s = Review { files: [move file], rows: project("@@ -1 +1 @@\n-old\n+new\n") }
+    let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Dark, 96, 28)
+    let frame = Frame {}
+    draw(mut s, mut screen, mut frame)
+    let before = terminal.cell_style(screen.grid, 4, 1)
+    let _ = screen.present(1)
+    s.help = true
+    frame = Frame {}
+    draw(mut s, mut screen, mut frame)
+    assert terminal.attr_has(terminal.cell_style(screen.grid, 4, 1).attr, terminal.ATTR_DIM)
+    assert !terminal.attr_has(terminal.cell_style(screen.grid, 26, 9).attr, terminal.ATTR_DIM)
+    assert terminal.cell_text(screen.grid, 26, 9) == "K"
+    let _ = screen.present(2)
+    s.help = false
+    frame = Frame {}
+    draw(mut s, mut screen, mut frame)
+    assert terminal.cell_style(screen.grid, 4, 1) == before
 }

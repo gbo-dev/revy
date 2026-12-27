@@ -88,9 +88,9 @@ def run(root, *, keys=b"", switch=False, idle=False, breakdown=None):
                 os.read(master, 65536)
                 drain(master, 0.001)
         if switch:
-            os.write(master, b"\x0c")
+            os.write(master, b"\x0a")
             read_until(master, b"UNTRACKED")
-            os.write(master, b"\x08")
+            os.write(master, b"\x0b")
             read_until(master, b"before")
         if breakdown is not None:
             breakdown.append(mac_cpu(proc.pid))

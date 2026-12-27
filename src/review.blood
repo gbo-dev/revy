@@ -64,6 +64,7 @@ priv struct Review {
     wrap: Wrap = Wrap {}
     horizontal: u64 = 0
     help: bool = false
+    help_all: bool = false
     help_top: u64 = 0
     notice: str = ""
     hunks: u64 = 0

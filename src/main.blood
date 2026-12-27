@@ -157,18 +157,13 @@ priv fn read_keys(mut io: Console, deadline: u64) needs { std.os.Libc, std.os.Ex
         if ev is .Resize { .. } { io.last = Frame {} }
         if ev is .Key { code, mods, kind, .. } {
             if kind == terminal.KEY_RELEASE { continue }
-            // Blood decodes both BS and DEL as Backspace. Only BS is Ctrl-H.
             let at = io.screen.keys.at
-            let bs = code == terminal.KEY_BACKSPACE && mods == 0 && at > 0
-                && io.screen.rx.view_of()[at - 1] == 8
             let lf = code == terminal.KEY_ENTER && mods == 0 && at > 0
                 && io.screen.rx.view_of()[at - 1] == 10
             let motion = if lf || (mods == terminal.MOD_CTRL && code == 'j') {
                 NEXT_FILE
-            } else if (mods == terminal.MOD_CTRL && code == 'k') || bs || (mods == terminal.MOD_CTRL && code == 'h') {
+            } else if mods == terminal.MOD_CTRL && code == 'k' {
                 PREV_FILE
-            } else if mods == terminal.MOD_CTRL && code == 'l' {
-                NEXT_FILE
             } else if mods == 0 || mods == terminal.MOD_SHIFT { code } else { 0 }
             io.keys.push(Key { code, mods, motion })
         }
@@ -254,6 +249,12 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if s.help {
+            if motion == terminal.KEY_TAB {
+                s.help_all = !s.help_all
+                s.help_top = 0
+                io.last = Frame {}
+                continue
+            }
             if motion == 'j' || motion == terminal.KEY_DOWN { s.help_top += 1; continue }
             if motion == 'k' || motion == terminal.KEY_UP {
                 if s.help_top > 0 { s.help_top -= 1 }
@@ -261,6 +262,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             }
             s.help_top = 0
             s.help = false
+            s.help_all = false
             io.last = Frame {}
             if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
         }
@@ -285,9 +287,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if s.comparison.stacked && (motion == NEXT_FILE || motion == PREV_FILE) &&
-            code != 'j' && code != 'k' && code != terminal.KEY_ENTER {
-            step_commit(mut s, motion == NEXT_FILE, mut io)
+        if s.comparison.stacked && (motion == '<' || motion == '>') {
+            step_commit(mut s, motion == '>', mut io)
             io.last = Frame {}
             continue
         }

@@ -13,7 +13,7 @@ Run `revy` from the directory you want to review. Scroll with `j/k`, jump betwee
 | `revy show [REV]` | One commit, default HEAD, first parent for merges |
 | `revy --watch [REV]` | Follow working-tree changes, including when initially clean |
 
-In a stack, Ctrl+l and Ctrl+h advance and go back one commit. Ctrl+j and Ctrl+k still navigate files. Reopen to resolve the range again.
+In a stack, `>` and `<` advance and go back one commit. Ctrl+j and Ctrl+k still navigate files. Reopen to resolve the range again.
 
 PR mode fetches only on launch, updating the local `refs/revy/pr/NUMBER` cache. Use an up-to-date base such as `origin/main`. The two commit IDs remain fixed through refresh. Neither the worktree nor the index changes. No comments are sent to the remote.
 
@@ -54,7 +54,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | f or Ctrl+p | Fuzzy find a changed file |
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
-| ? | Toggle grouped key hints. Scroll with j/k or the arrow keys. |
+| ? | Open compact help. Tab switches between compact and full help. Scroll with j/k or the arrow keys. |
 | Space | Mark viewed and advance to outstanding work |
 | O | Visit the next outstanding file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
@@ -68,8 +68,6 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | q | Quit |
 
 The diff has focus at startup. Press `1` to browse the tree with `j/k` and fold directories with Enter. Press `2` or Enter on a file to return to scrolling and expanding context. To read files in order, stay in the diff and use Ctrl+j/k. On narrow screens the tree stays hidden and `f` opens the file finder.
-
-Outside a stack, Ctrl+l and Ctrl+h also move between files. In a stack they move between commits. Some terminals send the same byte for Backspace and Ctrl+h.
 
 ## Scope overview
 
