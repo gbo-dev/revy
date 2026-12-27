@@ -34,6 +34,8 @@ priv fn new_text(row: Row) -> view str {
 priv enum Update { Current, Changed, Gone }
 
 priv struct Review {
+    checkpoints: Vec<Checkpoint> = []
+    original: Projection = Projection {}
     update: Update = .Current
     held_mark: Mark = .Unread
     files: Vec<File>
@@ -180,6 +182,7 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
         let tree = build_tree(s.files, s.tree, s.file, s.comparison.layout.compact_folders)
         s.tree = move tree
     }
+    s.original = Projection {}
     s.update = .Current
     let f = s.files[s.file]
     follow_file(mut s.tree, s.file)
@@ -193,6 +196,11 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
         std.Malformed { .. } => { s.notice = "Invalid viewed state"; Mark.Unread }
     }
     s.files[s.file].mark = mark
+    set_rows(mut s, move rows)
+    if mark == .Partial && s.progress.len() != s.hunks { s.progress = ""; s.files[s.file].mark = .Changed }
+}
+
+priv fn set_rows(mut s: Review, move rows: Vec<Row>) {
     s.rows = move rows
     s.tokens = highlight(s.files[s.file].path, mut s.rows)
     s.added = 0
@@ -206,7 +214,6 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
         if row.right.starts_with("+") { s.added += 1 }
         last = std.num.max(last, std.num.max(row.old_line, row.new_line))
     }
-    if mark == .Partial && s.progress.len() != s.hunks { s.progress = ""; s.files[s.file].mark = .Changed }
     s.gutter = std.num.max(3, "$last".len())
     s.wrap = Wrap {}
     s.horizontal = 0

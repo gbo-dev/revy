@@ -310,7 +310,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let reuse_footer = simple && same_layout && last.footer_hunk == hunk
     last = Frame { cols: w, rows: h, sidebar, top,
                    footer_hunk: if simple { hunk } else { std.u64.MAX } }
-    let heading = if unified { " [2] Unified " } else if panel == ']' { " [2] New " } else { " [2] Old " }
+    let heading = if !s.original.rows.is_empty() { " [2] Since viewed " } else if unified { " [2] Unified " } else if panel == ']' { " [2] New " } else { " [2] Old " }
     if !same_layout {
         terminal.clear(mut screen.grid)
         if edge > 0 { outline(mut screen.grid, w, h - 2, sidebar, mid) }
@@ -440,6 +440,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         put(mut screen.grid, 0, h - 1, w, " /${s.search.query}   n next   N previous   Esc clear   q quit", accent)
         return
     }
+    if !s.help && !s.original.rows.is_empty() {
+        footer(mut screen.grid, s, w, h-1, if w >= 56 { " Since viewed  d all changes" } else { " Since viewed" })
+        return
+    }
     let state = match s.files[s.file].mark {
         .Viewed => "Viewed",
         .Changed => "Changed",
@@ -480,7 +484,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/k files", "Ctrl+h/l stack", "f    find file",
         "/    search", "n/N  next/previous",
-        "Review", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
+        "Review", "d    since viewed", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh", "R    check marks", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",

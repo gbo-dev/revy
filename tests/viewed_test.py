@@ -55,3 +55,49 @@ with tempfile.TemporaryDirectory() as directory:
     env["XDG_STATE_HOME"] = str(file)
     review(root, env, b"Unread", b"Cannot save")
     print("Viewed state round trip passed")
+
+with tempfile.TemporaryDirectory() as directory:
+    home = Path(directory)
+    root = home / "repo"
+    root.mkdir()
+    env = dict(os.environ, XDG_CONFIG_HOME=str(home / "config"), XDG_STATE_HOME=str(home / "state"), TERM="xterm-256color")
+    file = root / "example.txt"
+    file.write_text("BASELINE\nkeep\nold\n")
+    for args in [["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "-qm", "base"]]:
+        subprocess.run(["git", *args], cwd=root, env=env, check=True)
+    file.write_text("FIRST_ROUND\nkeep\nold\n")
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
+    proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, env=env)
+    try:
+        read_until(master, b"q quit")
+        os.write(master, b"d")
+        read_until(master, b"No viewed snapshot")
+        os.write(master, b"v")
+        read_until(master, b"Viewed")
+        file.write_text("SECOND_ROUND\nkeep\nnew\n")
+        os.write(master, b"r")
+        read_until(master, b"Changed")
+        os.write(master, b"d")
+        frame = read_until(master, b"d all changes", strip_styles=True)
+        assert b"FIRST_ROUND" in frame and b"BASELINE" not in frame, frame
+        os.write(master, b"d")
+        read_until(master, b"BASELINE", strip_styles=True)
+        file.write_text("STALE\n")
+        os.write(master, b"d")
+        read_until(master, b"File changed")
+        os.write(master, b"rd")
+        read_until(master, b"d all changes")
+        os.write(master, b"v")
+        read_until(master, b"Viewed")
+        os.write(master, b"q")
+        assert proc.wait(timeout=3) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+        os.close(slave)
+    review(root, env, b"Viewed")
+    print("Since viewed, stale file recovery and full patch identity passed")

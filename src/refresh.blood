@@ -80,6 +80,7 @@ priv fn refresh(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys
 
 priv fn publish_refresh(mut s: Review, move candidate: Option<Review>) {
     let .Some(next) = move candidate else { return }
+    std.mem.swap(mut next.checkpoints, mut s.checkpoints)
     next.search.query = s.search.query.clone()
     s = move next
 }

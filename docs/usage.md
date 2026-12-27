@@ -59,6 +59,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | O | Visit the next outstanding file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
+| d | Toggle changes since you marked this file viewed in this session |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh files and the selected patch |
 | R | Refresh and verify all saved marks in the comparison |
@@ -165,6 +166,14 @@ Revy checks up to 32 tracked paths per Git read. It retries smaller groups above
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 
 State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
+
+### Since viewed
+
+Mark a working-tree file viewed with `v` or Space. Leave Revy open while you or an agent edit it. Press `R` to recheck marks, `O` to find outstanding files and `d` on a changed file. **Since viewed** compares the text you acknowledged with the refreshed file. The left side shows the viewed version and the right side shows the current version.
+
+Press `d` or Esc to restore the full comparison and its scroll position. Switching files or refreshing also returns to the full comparison. You can scroll, jump between changes with `J/K` and copy text in either view. Return to the full comparison for notes, context expansion and hunk progress. Marking viewed from either view acknowledges the complete patch.
+
+The prototype keeps up to 128 recent text snapshots in memory, limited to 256 KiB per file and 4 MiB total. Oldest snapshots leave first. Closing Revy discards the text. Viewed marks survive a restart, but they contain no source text for `d`. Historical comparisons, binary files, symlinks, deletions and files whose bytes differ from Git’s blob (for example through a clean filter) have no text snapshot. If the file changed during review or no snapshot is available, the full comparison stays open.
 
 ## Final review check
 

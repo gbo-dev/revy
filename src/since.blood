@@ -1,0 +1,174 @@
+namespace revy
+
+// Only the in-process review owns source text. The persisted mark remains
+// the fingerprint of the complete patch, including when viewed from d.
+priv struct Checkpoint { path: str, text: str, id: str }
+priv const CHECKPOINT_LIMIT: u64 = 262144
+
+priv fn new_blob(index: str) -> str {
+    let split = index.find("..") ?? index.len()
+    if split == index.len() { return "" }
+    let rest = index[split+2..]
+    rest[0..(rest.find(" ") ?? rest.len())].clone()
+}
+
+// A worktree read can race with the displayed patch, or differ because of
+// Git filters. Keep only a byte-for-byte match with its new blob.
+priv fn matches_blob(text: str, id: str) -> bool {
+    let data = "blob ${text.len()}\x00$text"
+    let bytes: [u8] = data
+    let hex = ""
+    if id.len() == 40 { std.enc.push_hex(mut hex, std.crypto.sha1(bytes), 20) }
+    else if id.len() == 64 { std.enc.push_hex(mut hex, std.crypto.sha256(bytes), 32) }
+    else { return false }
+    hex == id
+}
+
+priv fn snapshot_text(name: str, size: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let fd = std.sys.Fs.open(name, .ReadNonBlockNoFollow)?
+    let bytes = std.bytes.Bytes.new()
+    let count = std.sys.Fs.read_at(fd, 0, size+1, mut bytes) catch {
+        std.sys.IoError { kind, path } => { std.sys.Fs.close(move fd)?; fail std.sys.io(kind, path) }
+    }
+    std.sys.Fs.close(move fd)?
+    if count != size { fail std.sys.io_of(std.os.EINVAL, name) }
+    bytes.into_str()?
+}
+
+priv fn remember(mut s: Review) needs { std.sys.Fs } {
+    if !s.comparison.worktree { return }
+    let path = s.files[s.file].path
+    for i in 0..s.checkpoints.len() {
+        if s.checkpoints[i].path == path {
+            let _ = s.checkpoints.remove(i) catch { std.NotFound { .. } => { return } }
+            break
+        }
+    }
+    if shown_mark(s) != .Viewed || s.identity.is_empty() || s.files[s.file].binary { return }
+    let info = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => { return } }
+    if info.kind != .File || info.len > CHECKPOINT_LIMIT { return }
+    let text = snapshot_text(path, info.len) catch {
+        std.sys.IoError { .. } => { return },
+        std.Malformed { .. } => { return }
+    }
+    if text.contains("\x00") || !matches_blob(text, new_blob(s.identity)) { return }
+    let total = text.len()
+    let n = s.checkpoints.len()
+    let keep: u64 = 0
+    while keep < n && keep < 127 {
+        total += s.checkpoints[n-1-keep].text.len()
+        if total > 4194304 { break }
+        keep += 1
+    }
+    if keep < n {
+        for i in 0..keep { s.checkpoints.swap(i, n-keep+i) }
+        s.checkpoints.truncate(keep)
+    }
+    s.checkpoints.push(Checkpoint { path: path.clone(), text: move text, id: s.patch_id.clone() })
+}
+
+priv fn since_patch(s: Review, text: str, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command(io.git)
+    cmd.args = diff_args(s.comparison)
+    for arg in ["--full-index", "--no-index", "--", "-"] { cmd.args.push(arg.clone()) }
+    cmd.args.push("./${s.files[s.file].path}")
+    cmd.timeout_ns = 2_000_000_000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    let bytes: [u8] = text
+    child.write_all(bytes) catch {
+        std.sys.IoError { kind, path } => { child.abort(); fail std.sys.io(kind, path) }
+    }
+    child.close_stdin()
+    finish_git(move child, mut io, true, true)?
+}
+
+// Park the original projection, including its expanded rows and scroll position.
+// Its patch identity, context and viewed state never change with the projection.
+priv struct Projection {
+    rows: Vec<Row> = []
+    tokens: Vec<Token> = []
+    sections: Vec<str> = []
+    wrap: Wrap = Wrap {}
+    cursor: u64 = 0
+    top: u64 = 0
+    horizontal: u64 = 0
+    gutter: u64 = 3
+    hunks: u64 = 0
+    added: u64 = 0
+    removed: u64 = 0
+}
+
+priv fn swap_projection(mut s: Review) {
+    std.mem.swap(mut s.rows, mut s.original.rows)
+    std.mem.swap(mut s.tokens, mut s.original.tokens)
+    std.mem.swap(mut s.sections, mut s.original.sections)
+    std.mem.swap(mut s.wrap, mut s.original.wrap)
+    std.mem.swap(mut s.cursor, mut s.original.cursor)
+    std.mem.swap(mut s.top, mut s.original.top)
+    std.mem.swap(mut s.horizontal, mut s.original.horizontal)
+    std.mem.swap(mut s.gutter, mut s.original.gutter)
+    std.mem.swap(mut s.hunks, mut s.original.hunks)
+    std.mem.swap(mut s.added, mut s.original.added)
+    std.mem.swap(mut s.removed, mut s.original.removed)
+}
+
+priv fn toggle_since(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if !s.original.rows.is_empty() {
+        swap_projection(mut s)
+        s.original = Projection {}
+        return
+    }
+    if !s.comparison.worktree { s.notice = "Since viewed requires a working tree"; return }
+    if s.update != .Current { s.notice = "File updated. Press r to refresh"; return }
+    let path = s.files[s.file].path
+    let i = for i in 0..s.checkpoints.len() {
+        if s.checkpoints[i].path == path { break i }
+    } else { s.notice = "No viewed snapshot in this session"; return }
+    let checkpoint = s.checkpoints[i]
+    if checkpoint.id == s.patch_id { s.notice = "Already viewed. Press r to check for edits"; return }
+    let info = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => { s.notice = "Cannot read current file"; return } }
+    if info.kind != .File || info.len > CHECKPOINT_LIMIT || s.identity.is_empty() || s.files[s.file].binary {
+        s.notice = "Since viewed needs a text file up to 256 KiB"
+        return
+    }
+    let patch = since_patch(s, checkpoint.text, mut io) catch {
+        std.sys.IoError { .. } => { s.notice = "Cannot compare viewed snapshot"; return },
+        std.sys.Nonzero { .. } => { s.notice = "Git failed to compare viewed snapshot"; return }
+    }
+    if patch.is_empty() && matches_blob(checkpoint.text, new_blob(s.identity)) { s.notice = "No text changes since viewed"; return }
+    if new_blob(identity(patch)) != new_blob(s.identity) { s.notice = "File changed. Press r to refresh"; return }
+    swap_projection(mut s)
+    s.sections = hunk_sections(patch)
+    set_rows(mut s, project(patch))
+    s.sidebar_active = false
+    s.search.query = ""
+}
+
+test "viewed checkpoints reject stale bytes and evict the oldest file" {
+    provide { std.sys.MemFs } {
+        let s = Review { files: [], identity: "index 0000..ce013625030ba8dba906f756967f9e9ca394464a 100644" }
+        for i in 0..129 {
+            let path = "/file-$i"
+            std.sys.Fs.write_atomic(path, "hello\n")?
+            s.files.push(File { path: path.clone(), label: "file", fresh: false, mark: .Viewed })
+            s.file = i
+            remember(mut s)
+        }
+        assert s.checkpoints.len() == 128 && s.checkpoints[0].path == "/file-1"
+        std.sys.Fs.write_atomic("/file-128", "changed\n")?
+        remember(mut s)
+        assert s.checkpoints.len() == 127
+    }
+}
+
+test "switching projections restores full context coordinates and does not change marks" {
+    let file = File { path: "x", label: "x", fresh: false, mark: .Changed }
+    let s = Review { files: [move file], patch_id: "whole", cursor: 1, top: 1, horizontal: 4,
+                     rows: project("@@ -10,2 +10,2 @@\n a\n-b\n+c\n"), context: Context { full: true } }
+    swap_projection(mut s)
+    set_rows(mut s, project("@@ -20 +20 @@\n-c\n+d\n"))
+    assert edit_line(s.rows, s.cursor) == 20
+    swap_projection(mut s)
+    assert edit_line(s.rows, s.cursor) == 11 && s.top == 1 && s.horizontal == 4
+    assert s.context.full && s.patch_id == "whole" && shown_mark(s) == .Changed
+}

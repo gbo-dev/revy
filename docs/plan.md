@@ -39,12 +39,6 @@ Protect the [performance budgets](requirements.md) throughout. Prioritize progre
 
 Consider bounded idle verification only if the explicit check leaves too much waiting in real reviews. Preserve lazy startup and foreground responsiveness. Avoid periodic Git polling.
 
-### Compare with the last viewed version
-
-First test whether a changed indicator and direct navigation are sufficient. If reviewers still reread large patches, prototype switching between the full comparison and changes since the last view. Label the active baseline clearly.
-
-A fingerprint detects a change but cannot recover earlier text. Start with a bounded in-memory checkpoint for the running review. Evaluate retention, privacy and memory cost before considering persistence. If a checkpoint was evicted or never existed, say so and keep the full comparison available. Leave no daemon or watcher running after exit.
-
 ## 3. Feedback for agents
 
 Build on [local line notes](usage.md#local-notes). Let reviewers collect notes across files, inspect them together and export selected feedback as Markdown. Consider JSON if tools need structured input. A possible `revy feedback` output follows.

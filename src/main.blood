@@ -298,6 +298,17 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             if copy_key(mut s, motion, mut io) { continue }
         }
+        if motion == 'd' || (!s.original.rows.is_empty() && motion == terminal.KEY_ESCAPE) {
+            toggle_since(mut s, mut io)
+            io.last = Frame {}
+            continue
+        }
+        if !s.original.rows.is_empty() && (motion == 'm' || motion == 'o' || motion == 'i' ||
+            motion == 'I' || motion == 'a' || (motion == terminal.KEY_ENTER && !s.sidebar_active)) {
+            s.notice = "Press d for all changes before using this command"
+            io.last = Frame {}
+            continue
+        }
         if motion == '?' { s.help = true; io.last = Frame {}; continue }
         if motion == '1' || motion == '2' || motion == terminal.KEY_TAB || motion == 'z' {
             if motion == '1' { s.focus = false }
@@ -337,6 +348,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         }
         if motion == 'W' {
             s.comparison.layout.wrap = !s.comparison.layout.wrap
+            s.original.wrap = Wrap {}
+            s.original.horizontal = 0
             s.wrap = Wrap {}
             s.horizontal = 0
             io.last = Frame {}
@@ -403,6 +416,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             if motion == 'v' || (motion == ' ' && shown_mark(s) != .Viewed) {
                 toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state"; continue } }
+                if !s.original.rows.is_empty() { toggle_since(mut s, mut io) }
             }
             if motion == 'v' || !s.notice.is_empty() { continue }
             let target = outstanding(s)
