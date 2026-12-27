@@ -64,3 +64,34 @@ priv fn refresh(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys
     next.search.query = s.search.query.clone()
     s = move next
 }
+
+// A filesystem notification refreshes the inventory only. Never project the
+// incoming patch over the rows the reader is using, even for an atomic save.
+priv fn watch_update(mut s: Review, mut io: Console) needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let totals = Totals {}
+    let files = list_files(s.comparison, mut io, mut totals)?
+    count_new(files, mut totals)
+    let next = Review { files: move files, dir: s.dir.clone() }
+    restore_marks(mut next)?
+    let current = s.files[s.file]
+    let index = for i in 0..next.files.len() {
+        if next.files[i].path == current.path { break i }
+    } else { next.files.len() }
+    let update: Update = .Gone
+    if index == next.files.len() {
+        next.files.push(File { path: current.path.clone(), label: current.label.clone(), fresh: current.fresh, status: "-" })
+    } else {
+        let patch = patch_for(next.files[index], s.comparison, mut io)?
+        update = if fingerprint(patch) == s.patch_id { .Current } else { .Changed }
+    }
+    let mark = shown_mark(s)
+    next.files[index].mark = if update == .Current { mark } else { .Changed }
+    let tree = build_tree(next.files, s.tree, index, s.comparison.layout.compact_folders)
+    s.files = move next.files
+    s.tree = move tree
+    s.file = index
+    s.totals = move totals
+    s.held_mark = mark
+    s.update = update
+    s.notice = ""
+}

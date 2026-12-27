@@ -134,7 +134,7 @@ priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, s
         }
         let unread = s.files.len() - viewed - changed - partial
         s.notice = "$viewed/${s.files.len()} viewed  $changed changed  $partial partial  $unread unread"
-    } else {
+    } else if s.update == .Current {
         s.notice = if s.files[s.file].mark == .Viewed { "All files viewed" } else { "Only this file remains" }
     }
 }

@@ -86,7 +86,17 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
                 let n = w.next_batch(mut events, 0)?
                 let lost = w.take_overflow(mut over)
                 if lost > 0 { let _ = w.rescan() }
-                if n > 0 || lost > 0 { refresh(mut s, mut io); io.last = Frame {} }
+                if n > 0 || lost > 0 {
+                    if s.files.is_empty() { refresh(mut s, mut io) }
+                    else {
+                        s.search.distance = 0
+                        watch_update(mut s, mut io) catch {
+                            std.sys.IoError { .. } => { s.notice = "Watch check failed. Press r to retry" },
+                            std.sys.Nonzero { .. } => { s.notice = "Git check failed. Press r to retry" }
+                        }
+                    }
+                    io.last = Frame {}
+                }
                 due = now + 150_000_000
             }
             let action = turn(mut s, mut io, if s.search.prompt == .Closed { due } else { 0 })
@@ -351,7 +361,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         if motion == 'v' || motion == ' ' || motion == 'o' {
             s.pending_g = false
             io.last = Frame {}
-            if motion == 'v' || (motion == ' ' && s.files[s.file].mark != .Viewed) {
+            if motion == 'v' || (motion == ' ' && shown_mark(s) != .Viewed) {
                 toggle_viewed(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save viewed state"; continue } }
             }
             if motion == 'v' || !s.notice.is_empty() { continue }

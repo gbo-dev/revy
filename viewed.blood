@@ -49,16 +49,26 @@ priv fn read_mark(dir: str, file: File, id: str, mut progress: str) -> Mark need
     .Changed
 }
 
+// The tree describes the latest comparison. A held row belongs to the old patch.
+priv fn shown_mark(s: Review) -> Mark {
+    if s.update == .Current { s.files[s.file].mark } else { s.held_mark }
+}
+
+priv fn set_shown_mark(mut s: Review, mark: Mark) {
+    if s.update == .Current { s.files[s.file].mark = mark }
+    else { s.held_mark = mark }
+}
+
 priv fn toggle_viewed(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError } {
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
     let path = "${s.dir}/${fingerprint(s.files[s.file].path)}"
-    if s.files[s.file].mark == .Viewed {
+    if shown_mark(s) == .Viewed {
         std.sys.Fs.remove(path)?
-        s.files[s.file].mark = .Unread
+        set_shown_mark(mut s, .Unread)
     } else {
         std.sys.Fs.make_dir_all(s.dir)?
         std.sys.Fs.write_atomic(path, s.patch_id)?
-        s.files[s.file].mark = .Viewed
+        set_shown_mark(mut s, .Viewed)
     }
     s.progress = ""
 }
@@ -70,7 +80,7 @@ priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError 
     if h == 0 { s.notice = "No hunk here"; return }
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
     let path = "${s.dir}/${fingerprint(s.files[s.file].path)}"
-    let mark = s.files[s.file].mark
+    let mark = shown_mark(s)
     let bits = ""
     let done: u64 = 0
     for i in 0..s.hunks {
@@ -81,13 +91,13 @@ priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError 
     std.sys.Fs.make_dir_all(s.dir)?
     if done == 0 {
         std.sys.Fs.remove(path)?
-        s.files[s.file].mark = .Unread
+        set_shown_mark(mut s, .Unread)
     } else if done == s.hunks {
         std.sys.Fs.write_atomic(path, s.patch_id)?
-        s.files[s.file].mark = .Viewed
+        set_shown_mark(mut s, .Viewed)
     } else {
         std.sys.Fs.write_atomic(path, "${s.patch_id}\n$bits")?
-        s.files[s.file].mark = .Partial
+        set_shown_mark(mut s, .Partial)
     }
     s.progress = move bits
     if h < s.hunks { navigate(mut s, 'J') }
@@ -138,4 +148,21 @@ test "outstanding work wraps, prioritizes changed files and leaves pending marks
     assert outstanding(s) == 0
     s.files[0].mark = .Viewed
     assert outstanding(s) == std.u64.MAX
+}
+
+test "hunk marks on a held snapshot cannot acknowledge its replacement" {
+    provide { std.sys.MemFs } {
+        let file = File { path: "a", label: "a", fresh: false }
+        let patch = "@@ -1 +1 @@\n-x\n+y\n@@ -12 +12 @@\n-z\n+w\n"
+        let s = Review { files: [move file], dir: "/state" }
+        display_patch(mut s, patch, project(patch))
+        s.update = .Changed
+        s.files[0].mark = .Changed
+        toggle_hunk(mut s)?
+        assert shown_mark(s) == .Partial && s.files[0].mark == .Changed
+        display_patch(mut s, "replacement", project(patch))
+        assert s.update == .Current && shown_mark(s) == .Changed
+        display_patch(mut s, patch, project(patch))
+        assert shown_mark(s) == .Partial && s.progress == "10"
+    }
 }

@@ -67,8 +67,12 @@ with tempfile.TemporaryDirectory() as directory:
         temp = root / "save.tmp"
         temp.write_text("REPLACED\n")
         temp.replace(file)
+        assert b"REPLACED" not in read_until(fd, b"File updated")
+        os.write(fd, b"r")
         read_until(fd, b"REPLACED")
         file.write_text("COMMITTED\n")
+        read_until(fd, b"No longer in diff")
+        os.write(fd, b"r")
         read_until(fd, b"No changes")
         (root / "added.txt").write_text("UNTRACKED\n")
         read_until(fd, b"UNTRACKED")
@@ -284,3 +288,45 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"o")
         read_until(fd, b"Only this file remains")
     print("Outstanding queue and pending verification passed")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    file = root / "story.txt"
+    source = [f"line_{n:03}\n" for n in range(90)]
+    source[36] = "UPPER_EDGE\n"
+    source[58] = "LOWER_EDGE\n"
+    base = "".join(source)
+    file.write_text(base)
+    git("add", ".")
+    git("commit", "-qm", "base")
+    source[40] = "FIRST_VERSION\n"
+    file.write_text("".join(source))
+    with viewer(root, "--watch") as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"a")
+        read_until(fd, b"Full")
+        os.write(fd, b"k")
+        read_until(fd, b"UPPER_EDGE")
+        source[40] = "SECOND_VERSION\n"
+        file.write_text("".join(source))
+        assert b"SECOND_VERSION" not in read_until(fd, b"File updated")
+        (root / "added.txt").write_text("NEW_PATH\n")
+        assert b"SECOND_VERSION" not in read_until(fd, b"added.txt")
+        os.write(fd, b"v")
+        read_until(fd, b"Viewed snapshot")
+        os.write(fd, b"j")
+        read_until(fd, b"LOWER_EDGE")
+        os.write(fd, b"r")
+        frame = read_until(fd, b"q quit")
+        assert b"SECOND_VERSION" in frame and b"Changed" in frame
+        file.write_text(base)
+        read_until(fd, b"No longer in diff")
+        os.write(fd, b"o")
+        read_until(fd, b"NEW_PATH")
+        os.write(fd, b"f")
+        assert b"story.txt" not in read_until(fd, b"Enter open")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"NEW_PATH")
+    print("Watch retains the displayed patch, context and exact viewed identity")

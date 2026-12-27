@@ -21,7 +21,12 @@ priv fn new_text(row: Row) -> view str {
     if row.left.starts_with(" ") { row.left } else { row.right }
 }
 
+@derive(Copy, Eq)
+priv enum Update { Current, Changed, Gone }
+
 priv struct Review {
+    update: Update = .Current
+    held_mark: Mark = .Unread
     files: Vec<File>
     tree: Tree = Tree {}
     totals: Totals = Totals {}
@@ -133,6 +138,14 @@ priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs
 }
 
 priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { std.sys.Fs } {
+    // A vanished path occupies the last slot only while its patch is open.
+    if s.update == .Gone && s.file + 1 < s.files.len() {
+        let n = s.files.len() - 1
+        s.files.truncate(n)
+        let tree = build_tree(s.files, s.tree, s.file, s.comparison.layout.compact_folders)
+        s.tree = move tree
+    }
+    s.update = .Current
     let f = s.files[s.file]
     follow_file(mut s.tree, s.file)
     s.context = Context {}

@@ -60,7 +60,6 @@ Consider bounded idle verification only if the explicit check leaves too much wa
 
 ### Keep the displayed version stable
 
-- In watch mode, try holding the patch under the reader while the tree updates. Offer `File updated · r to load latest`. A mark must apply only to the version actually displayed.
 - PR snapshots already hold fixed commit IDs. Consider resolving moving historical endpoints once per snapshot and making refresh the explicit transition. Show which base and head were compared.
 - Offer a final check for moved references, worktree edits, missing or failed reads and unverified marks. Report what was checked and when. A working tree can change again during or after the check.
 - Distinguish binary and mode-only changes from unavailable, oversized or truncated content. Keep limitations visible in the completion summary.

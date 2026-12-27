@@ -374,6 +374,12 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         put(mut screen.grid, 0, h - 1, w, s.notice, plain(3))
         return
     }
+    if !s.help && s.update != .Current {
+        let message = if s.update == .Gone { "No longer in diff" } else { "File updated" }
+        let saved = if shown_mark(s) == .Viewed { "  Viewed snapshot" } else if shown_mark(s) == .Partial { "  Partial snapshot" } else { "" }
+        put(mut screen.grid, 0, h-1, w, "$message · r to load latest$saved", plain(3))
+        return
+    }
     if !s.help && !s.search.query.is_empty() {
         put(mut screen.grid, 0, h - 1, w, " /${s.search.query}   n next   N previous   Esc clear   q quit", accent)
         return

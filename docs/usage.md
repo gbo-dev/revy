@@ -81,7 +81,15 @@ The dim `╱` pattern marks the missing side of an addition or deletion.
 
 ## Cancelling Git
 
-Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch, selection and viewed marks. Cancelling the initial load exits a plain review. In watch mode, `r` or a new filesystem change retries the load. Watch refreshes wait while a search or file prompt is open.
+Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch, selection and viewed marks. Cancelling the initial load exits a plain review. In watch mode, `r` or a new filesystem change retries the load. Watch refreshes wait while a prompt is open.
+
+## Reading during live edits
+
+In `--watch`, filesystem changes update the file tree and totals while the displayed patch stays in place. A clean review still opens the first change automatically. If the open patch changes, **File updated** appears in the footer. Press `r` to load the latest version near the same source line, or `R` to refresh and recheck saved marks. Switching away and back also loads the latest patch.
+
+You can keep scrolling, copying and annotating the old version. Viewed marks and notes apply to that version alone. The tree flags the newer patch with `!`. Already loaded context stays available. Reading more context from Git requires a matching file identity. The editor always opens the live working file.
+
+If the path leaves the comparison, **No longer in diff** appears. Its last patch stays available as a temporary entry until you refresh or open another file.
 
 ## Finding changes
 
