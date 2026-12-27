@@ -29,6 +29,7 @@ priv struct Key { code: u32, mods: u8, motion: u32 }
 
 priv struct Console {
     host: terminal.Host
+    git: str = "git"
     screen: terminal.Screen
     last: Frame = Frame {}
     rev: u64 = 0
@@ -62,6 +63,9 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
     let screen = terminal.Screen.from_caps(terminal.caps_from_env(), if s.comparison.layout.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, size.ws_col, size.ws_row)
     let io = Console { host: move host, screen: move screen }
     defer close_console(move io)
+    let program = git_program(mut io)
+    if io.cancelled { return .Quit }
+    io.git = move program
     let notice = s.notice.clone()
     s.notice = ""
     if s.comparison.live {

@@ -23,7 +23,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
     }
     // Read the branch alongside the patch, once per refresh.
     if s.comparison.worktree && (s.comparison.rev == "HEAD" || s.comparison.rev == "@") {
-        let cmd = std.sys.command("git")
+        let cmd = std.sys.command(io.git)
         cmd.args = ["rev-parse", "--abbrev-ref", "HEAD"]
         let branch = start_git(cmd)?
         load(mut next, mut io) catch {

@@ -31,7 +31,9 @@ install -m 755 revy ~/.local/bin/revy
 
 Run `just profile` or `python3 perf.py --profile` after building. Each row measures a separate process from startup to exit, including any Git children accounted for by the OS. Compare rows with the launch baseline. The profile uses a Go patch and reports medians. Use `just verify` for the acceptance gates.
 
-On macOS compare the system Git launcher with the developer toolchain binary in a temporary environment. This leaves your normal PATH unchanged.
+On macOS the Revy and children columns sample CPU just before quit. Children include Git and toolchain discovery. The total includes shutdown. Each column reports its own median, so the two samples may not add up to the total.
+
+When PATH selects Apple's system Git launcher, Revy asks `/usr/bin/xcrun --find git` for the active toolchain once per terminal session. A failed lookup falls back to Git on PATH. Custom installations and wrappers take precedence as usual. To measure the remaining cost of discovery, compare with the developer toolchain already on PATH in a temporary environment.
 
 ```sh
 just profile

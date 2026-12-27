@@ -56,7 +56,7 @@ priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool, ex
 }
 
 priv fn list_files(c: Comparison, mut io: Console, mut totals: Totals) -> Vec<File> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let tracked = std.sys.command("git")
+    let tracked = std.sys.command(io.git)
     tracked.args = diff_args(c)
     tracked.args.push("--raw")
     tracked.args.push("--numstat")
@@ -66,7 +66,7 @@ priv fn list_files(c: Comparison, mut io: Console, mut totals: Totals) -> Vec<Fi
     let first = start_git(tracked)?
     let files: Vec<File> = []
     if c.worktree {
-        let others = std.sys.command("git")
+        let others = std.sys.command(io.git)
         others.args = ["ls-files", "-z", "--others", "--exclude-standard", "--"]
         let second = start_git(others) catch {
             std.sys.IoError { kind, path } => { first.abort(); fail std.sys.io(kind, path) }
@@ -107,7 +107,29 @@ priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bo
         args.push("--")
     }
     args.push(f.path.clone())
-    let cmd = std.sys.command("git")
+    let cmd = std.sys.command(io.git)
     cmd.args = move args
     finish_git(start_git(cmd)?, mut io, f.fresh, expanded)?
+}
+
+// Apple's /usr/bin/git repeats toolchain discovery for each invocation.
+// Resolve it once, leaving custom installations and PATH wrappers alone.
+priv fn git_program(mut io: Console) -> str needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if std.os.target() != .MacOs { return "git" }
+    // which skips relative entries. Leave those to the original spawn lookup.
+    for dir in (std.sys.Env.var("PATH") ?? "").split(":") {
+        if dir == "/usr/bin" { break }
+        if !dir.starts_with("/") { return "git" }
+    }
+    if (std.sys.which("git", .BinaryOnly) ?? "") != "/usr/bin/git" { return "git" }
+    let cmd = std.sys.command("/usr/bin/xcrun")
+    cmd.args = ["--find", "git"]
+    let child = start_git(cmd) catch { std.sys.IoError { .. } => { return "git" } }
+    let result = finish_git(move child, mut io, false) catch {
+        std.sys.IoError { .. } => { return "git" },
+        std.sys.Nonzero { .. } => { return "git" }
+    }
+    let path = result.trim()
+    if !path.starts_with("/") || !path.ends_with("/git") { return "git" }
+    std.sys.which(path, .BinaryOnly) ?? "git"
 }

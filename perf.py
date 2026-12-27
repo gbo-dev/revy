@@ -51,7 +51,28 @@ def drain(fd, quiet):
         os.read(fd, 65536)
 
 
-def run(root, *, keys=b"", switch=False, idle=False):
+def mac_cpu(pid):
+    """Sample Revy and its reaped descendants before exit, in milliseconds."""
+    import ctypes as c
+
+    lib = c.CDLL(None)
+    # Darwin sys/resource.h, rusage_info_v2. Times are Mach ticks.
+    class Usage(c.Structure):
+        _fields_ = [("uuid", c.c_uint8 * 16),
+                    ("user", c.c_uint64), ("system", c.c_uint64),
+                    ("counters", c.c_uint64 * 8),
+                    ("child_user", c.c_uint64), ("child_system", c.c_uint64),
+                    ("child_counters_and_io", c.c_uint64 * 6)]
+
+    info = Usage()
+    scale = (c.c_uint32 * 2)()
+    if lib.proc_pid_rusage(pid, 2, c.byref(info)) or lib.mach_timebase_info(scale):
+        raise OSError("Cannot sample Revy CPU")
+    ms = scale[0] / scale[1] / 1e6
+    return (info.user + info.system) * ms, (info.child_user + info.child_system) * ms
+
+
+def run(root, *, keys=b"", switch=False, idle=False, breakdown=None):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
     start = time.perf_counter()
@@ -82,6 +103,8 @@ def run(root, *, keys=b"", switch=False, idle=False):
             read_until(master, b"UNTRACKED")
             os.write(master, b"\x08")
             read_until(master, b"before")
+        if breakdown is not None:
+            breakdown.append(mac_cpu(proc.pid))
         os.write(master, b"q")
         read_until(master, b"\x1b[?1049l")
         _, status, usage = os.wait4(proc.pid, 0)
@@ -113,12 +136,18 @@ def profile():
         fixture(root, "go")
         run(root)
         print("Go fixture, median of five processes, milliseconds")
-        print(f"{'workload':22} {'launch':>8} {'user':>8} {'system':>8} {'CPU':>8}")
+        detail = sys.platform == "darwin"
+        extra = "     Revy children" if detail else ""
+        print(f"{'workload':22} {'launch':>8} {'user':>8} {'system':>8} {'CPU':>8}{extra}")
         for label, kwargs in workloads:
-            runs = [run(root, **kwargs) for _ in range(5)]
+            parts = [] if detail else None
+            runs = [run(root, breakdown=parts, **kwargs) for _ in range(5)]
             values = [(t, u.ru_utime * 1000, u.ru_stime * 1000,
                        (u.ru_utime + u.ru_stime) * 1000) for t, _, u in runs]
-            print(f"{label:22}", " ".join(f"{statistics.median(v):8.2f}" for v in zip(*values)))
+            columns = list(zip(*values))
+            if parts:
+                columns.extend(zip(*parts))
+            print(f"{label:22}", " ".join(f"{statistics.median(v):8.2f}" for v in columns))
 
 
 def measure(suffix):

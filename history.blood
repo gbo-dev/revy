@@ -3,7 +3,7 @@ namespace revy
 // Resolve both endpoints once so changing remote refs cannot mix revisions
 // between discovery and the per-file reads of a PR snapshot.
 priv fn history_git(move args: Vec<str>, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let cmd = std.sys.command("git")
+    let cmd = std.sys.command(io.git)
     cmd.args = move args
     finish_git(start_git(cmd)?, mut io, false)?
 }
