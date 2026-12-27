@@ -4,6 +4,7 @@ priv struct File {
     path: str
     label: str
     fresh: bool
+    outside: bool = false
     previous: str = ""
     status: str = "M"
     mark: Mark = .Unread

@@ -66,6 +66,8 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | e | Open the working-tree file in an external editor |
 | q | Quit |
 
+The diff has focus at startup. Press `1` to browse the tree with `j/k` and fold directories with Enter. Press `2` or Enter on a file to return to scrolling and expanding context. To read files in order, stay in the diff and use Ctrl+j/k. On narrow screens the tree stays hidden and `f` opens the file finder.
+
 Outside a stack, Ctrl+l and Ctrl+h also move between files. In a stack they move between commits. Some terminals send the same byte for Backspace and Ctrl+h.
 
 ## Scope overview
@@ -79,6 +81,19 @@ Press `s` to see which parts of the project changed. Each path appears once unde
 The summary shows file counts, new and deleted files, verified viewed counts and line totals as space allows. The file list shows Git status, review marks and per-file line counts. A tilde marks incomplete counts. Binary files contribute no lines.
 
 Browsing uses the inventory from the latest refresh without reading patches. In watch mode the overview excludes a held path that left the comparison. Live updates resume when you close the overview.
+
+### Expected paths
+
+To check whether a change stayed within the intended directories, quote each pattern and repeat `--expect` as needed.
+
+```sh
+revy --expect 'src/auth/**' --expect 'tests/auth/**'
+revy --expect 'src/**/*.go' --expect 'go.mod' main...@
+```
+
+Patterns match the whole path relative to the launch directory, with case preserved. A single `*` matches zero or more characters within one name. A whole `**` component matches any depth, so `src/**/*.go` covers both `src/main.go` and `src/lib/util.go`. Other characters are literal. Use `docs/**` for a directory tree. Omit leading `./` and trailing slashes.
+
+A file is expected if any pattern matches. For a rename, both paths must match, possibly through different patterns. The tree marks exceptions with ⚑. The footer counts exceptions and shows ⚑ when the open file is one of them. Press `s` to see **Outside scope** first, then Enter twice to open the first exception. Each exception appears once in that group in place of its usual category. All files remain in review, search, progress and final checks.
 
 ## Renames
 

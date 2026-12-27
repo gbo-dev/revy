@@ -33,12 +33,6 @@ A viewed mark records a human action. Revalidation checks whether the patch stil
 
 Protect the [performance budgets](requirements.md) throughout. Prioritize progress, revalidation and responsive rendering over new integrations. The milestones describe useful increments and can overlap.
 
-## 1. Everyday review
-
-### Make scope easy to inspect
-
-Try optional expected paths such as `revy --expect 'src/auth/**' --expect 'tests/auth/**'`. Surface files outside that scope and keep them visible. Avoid automatic risk scores or approval based on a path.
-
 ## 2. Repeat review
 
 ### Assess background checks

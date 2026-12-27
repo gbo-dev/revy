@@ -166,6 +166,7 @@ priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: 
         let color = style
         if n.file != std.u64.MAX {
             let f = files[n.file]
+            if f.outside { put(mut g, x+1, y, 1, "⚑", plain(3)) }
             status = f.status.clone()
             if !selected { color = plain(if status == "A" { 2 } else if status == "D" { 1 } else { 3 }) }
             match f.mark {
