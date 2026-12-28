@@ -1,43 +1,33 @@
 # Revy
 
-**Review the code you ship.** Revy is a keyboard-driven Git diff viewer for the terminal. Read changes side by side, leave local notes and pick up where you left off.
+Revy is a keyboard-driven Git diff viewer for the terminal. Review changes side by side, leave line notes and mark hunks or files as viewed.
 
-Run `revy --watch` while you or a coding agent edits files. The patch you’re reading stays still. If a reviewed file changes, Revy flags it so you can take another look.
+Run `revy --watch` while you or a coding agent edits files. The patch you’re reading stays still. Revy flags changes to reviewed files so you can [see what changed since your last pass](docs/usage.md#review-rounds).
 
 ![Revy showing a Go cache change with inline edits, a compact file tree and three of five files viewed](docs/assets/revy.png)
 
 ## Try it
 
-Revy targets macOS and Arch Linux. With Git, [Blood 0.0.25](docs/installation.md) and [just](https://just.systems/) installed, run these commands from the Revy checkout.
+On macOS or Arch Linux, install Git, [Blood 0.0.25](docs/installation.md) and [just](https://just.systems/). From the Revy checkout, build and review the latest commit.
 
 ```sh
 blood pkg fetch
-just install
-export PATH="$HOME/.local/bin:$PATH"
-revy show       # Review the latest commit
+just build
+./revy show
 ```
 
-Inside a Git repository with at least one commit, choose what to review.
+Press `J` to jump to the next hunk, Enter to reveal context and Space to mark the file viewed and advance. Press `?` for shortcuts or `q` to quit.
+
+## Review your own changes
+
+Run `just install` and add `~/.local/bin` to your PATH. In a Git repository with at least one commit, choose a comparison.
 
 ```sh
 revy            # Staged, unstaged and untracked changes against HEAD
-revy --watch    # Follow working-tree edits
+revy --watch    # Follow working-tree edits, even from a clean start
 revy main...@   # Review the current branch from its merge base with main
 ```
 
-## Review a change
+Press `i` to leave a local note and `b` to [collect feedback](docs/usage.md#review-feedback). Before you finish, press `F` to [check for missed or changed files](docs/usage.md#final-review-check).
 
-| Keys | Action |
-| --- | --- |
-| `s` | Explore the scope of the change |
-| `j` / `k` · `J` / `K` | Scroll · jump between hunks |
-| `Ctrl+j` / `Ctrl+k` | Next / previous file |
-| `Enter` / `a` / `Esc` | Expand nearby lines / show the full file / collapse |
-| `i` / `b` | Leave a line note / collect [review feedback](docs/usage.md#review-feedback) |
-| `m` / `Space` | Mark a hunk / file viewed and advance |
-| `u` / `U` | Undo a review mark / toggle unified view |
-| `o` / `O` | Jump to the next unreviewed hunk / file |
-| `r` / `F` | Recheck saved marks / run the final review check |
-| `?` / `q` | Show keys / quit |
-
-[Documentation](docs/README.md) · [Usage](docs/usage.md) · [Configuration](docs/configuration.md) · [Performance](docs/requirements.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Documentation](docs/README.md) · [Keyboard shortcuts](docs/usage.md#keyboard-shortcuts) · [Configuration](docs/configuration.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

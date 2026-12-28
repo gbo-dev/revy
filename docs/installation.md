@@ -4,7 +4,14 @@ Revy targets macOS and Arch Linux. You need Git and a UTF-8 terminal to use it. 
 
 ## Build and try it
 
-From the root of a Revy checkout, install the pinned toolchain if needed, fetch the packages in [package.lock](../package.lock) and build the executable. The first fetch requires network access.
+Clone the repository if you don’t already have a checkout.
+
+```sh
+git clone https://github.com/gbo-dev/revy.git
+cd revy
+```
+
+From the checkout root, install the pinned toolchain if needed, fetch the packages in [package.lock](../package.lock) and build the executable. The first fetch requires network access.
 
 ```sh
 blood toolchain install 0.0.25
@@ -38,7 +45,7 @@ Run `just` to list recipes. Terminal tests and benchmarks need Python 3.9 or lat
 | --- | --- |
 | `just check` | Compiler checks, Blood tests and lint |
 | `just perf` | Release build against the [performance budgets](requirements.md) |
-| `just verify` | All of the above plus editor, review state, refresh and cancellation tests |
+| `just verify` | All of the above plus editor, review state, refresh, cancellation and feedback export tests |
 
 ## Profiling
 
