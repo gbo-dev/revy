@@ -145,7 +145,15 @@ priv fn footer(mut g: terminal.Grid, s: Review, w: u64, y: u64, status: str) {
     let size = ui.tokens.str_width_with(status, g.width_method)
     let split = if w > size { w - size } else { 0 }
     let x: u64 = 1
-    if split > 28 && !s.branch.is_empty() {
+    if s.comparison.worktree && split >= 8 {
+        let mode = pen(0, terminal.ATTR_BOLD)
+        mode.fg = .Rgb { r: 16, g: 22, b: 26 }
+        mode.bg = if s.round { .Rgb { r: 242, g: 190, b: 108 } } else { .Rgb { r: 133, g: 171, b: 180 } }
+        let label = if s.round { " ROUND " } else { " ALL " }
+        put(mut g, 0, y, label.len(), label, mode)
+        x = label.len()+1
+    }
+    if split > x+28 && !s.branch.is_empty() {
         let badge = plain(0)
         badge.fg = .Rgb { r: 180, g: 180, b: 220 }
         badge.bg = .Rgb { r: 50, g: 50, b: 70 }
@@ -162,8 +170,8 @@ priv fn footer(mut g: terminal.Grid, s: Review, w: u64, y: u64, status: str) {
         red.fg = if s.comparison.layout.light { .Rgb { r: 140, g: 60, b: 60 } } else { .Rgb { r: 240, g: 80, b: 80 } }
         put(mut g, x, y, plus.len(), plus, green)
         put(mut g, x + plus.len() + 1, y, minus.len(), minus, red)
-    } else if split > 2 {
-        let _ = put_path(mut g, 1, y, split - 2, s.files[s.file].label, plain(0))
+    } else if split > x+1 {
+        let _ = put_path(mut g, x, y, split - x-1, s.files[s.file].label, plain(0))
     }
     let hints = plain(0)
     hints.fg = if s.comparison.layout.light { .Rgb { r: 78, g: 83, b: 98 } } else { .Rgb { r: 162, g: 162, b: 182 } }
@@ -324,7 +332,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
                 put(mut screen.grid, x, 0, plus.len(), plus, plain(2))
                 put(mut screen.grid, x + plus.len() + 1, 0, minus.len(), minus, plain(1))
             }
-            draw_tree(mut screen.grid, mut s.tree, s.files, s.file, s.sidebar_active, sidebar, height, edge)
+            draw_tree(mut screen.grid, mut s.tree, s.files, s.file, s.sidebar_active, sidebar, height, edge, s.round)
         }
         let title = if s.sidebar_active { plain(8) } else { accent }
         if panel != ']' { put(mut screen.grid, sidebar + edge, 0, mid - sidebar - 1, heading, title) }
@@ -440,8 +448,9 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         put(mut screen.grid, 0, h - 1, w, " /${s.search.query}   n next   N previous   Esc clear   q quit", accent)
         return
     }
-    if !s.help && !s.original.rows.is_empty() {
-        footer(mut screen.grid, s, w, h-1, if w >= 56 { " Since viewed  d all changes" } else { " Since viewed" })
+    if !s.help && s.round {
+        let label = if !s.original.rows.is_empty() { "Since viewed" } else if shown_mark(s) == .Viewed { "Viewed" } else { "Full patch" }
+        footer(mut screen.grid, s, w, h-1, if w >= 56 { " $label  d all changes" } else { " $label" })
         return
     }
     let state = match s.files[s.file].mark {
@@ -465,7 +474,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     // Budget the actual path and comparison before spending space on mode hints.
     let path = ui.tokens.str_width_with(s.files[s.file].label, screen.grid.width_method)
     let badge = if s.branch.is_empty() { 0 } else { ui.tokens.str_width_with(s.branch, screen.grid.width_method)+3 }
-    let required = path + badge + "+${s.added} -${s.removed}".len() + 3
+    let required = path + badge + (if s.comparison.worktree { 5 } else { 0 }) + "+${s.added} -${s.removed}".len() + 3
     let progress = " ($position/${s.hunks} hunks)"
     if w < 38 { status = " $state  $count" }
     else if w < 66 { status = " $state  $count viewed  ?" }
@@ -475,6 +484,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             status = "$progress  $mode $status"
         } else { status = "$progress$status" }
     }
+    if w >= 66 && required + status.len() > w { status = " $state  $count viewed  q quit" }
     footer(mut screen.grid, s, w, h - 1, status)
     if s.help { draw_help(mut screen.grid, mut s, w, h) }
 }
@@ -490,12 +500,12 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
     }
     let lines: Vec<str> = if !s.help_all { [
         "Navigation", "/    search", "J/K  jump changes", "Ctrl+j/k files", "f    find file", "n/N  next/previous", "a    full file",
-        "Review", "Space mark & next", "v    toggle viewed", "O    next unviewed", "d    since viewed", "r    refresh", "q    quit"
+        "Review", "Space mark & next", "v    toggle viewed", "O    next unviewed", "d    review round", "r    refresh", "q    quit"
     ] } else { [
         "Navigation", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
-        "Review", "d    since viewed", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
+        "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
         "m    mark hunk", "i/I  note/browse", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh & check", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",

@@ -128,7 +128,13 @@ priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, s
         }
     }
     if d < s.files.len() { s.search.distance = d; return }
+    if s.search.scan == .Round {
+        toggle_since(mut s, mut io)
+        return
+    }
     if s.search.scan == .AllMarks {
+        complete_round(mut s)
+        if s.round { focus_round(mut s, mut io); return }
         let viewed: u64 = 0
         let changed: u64 = 0
         let partial: u64 = 0

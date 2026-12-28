@@ -67,11 +67,11 @@ priv fn remember(mut s: Review) needs { std.sys.Fs } {
     s.checkpoints.push(Checkpoint { path: path.clone(), text: move text, id: s.patch_id.clone() })
 }
 
-priv fn since_patch(s: Review, text: str, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn since_patch(s: Review, file: u64, text: str, mut io: Console) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let cmd = std.sys.command(io.git)
     cmd.args = diff_args(s.comparison)
     for arg in ["--full-index", "--no-index", "--", "-"] { cmd.args.push(arg.clone()) }
-    cmd.args.push("./${s.files[s.file].path}")
+    cmd.args.push("./${s.files[file].path}")
     cmd.timeout_ns = 2_000_000_000
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
     let bytes: [u8] = text
@@ -118,30 +118,72 @@ priv fn leave_since(mut s: Review) {
     s.original = Projection {}
 }
 
+// Keep the last completed set stable while marks for the next one accumulate.
+priv fn complete_round(mut s: Review) {
+    if !s.comparison.worktree || s.update != .Current || s.files.is_empty() { return }
+    for f in s.files { if f.mark != .Viewed { return } }
+    let paths: Set<str> = Set.new()
+    for f in s.files { let _ = paths.insert(f.path.clone()) }
+    s.baseline.clear()
+    for entry in s.checkpoints {
+        if paths.contains(entry.path) { s.baseline.push(entry.clone()) }
+    }
+}
+
 priv fn toggle_since(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
-    if !s.original.rows.is_empty() {
+    if s.round {
         leave_since(mut s)
+        s.round = false
         return
     }
     if !s.comparison.worktree { s.notice = "Since viewed requires a working tree"; return }
     if s.update != .Current { s.notice = "File updated. Press r to refresh"; return }
-    let path = s.files[s.file].path
-    let i = for i in 0..s.checkpoints.len() {
-        if s.checkpoints[i].path == path { break i }
-    } else { s.notice = "No viewed snapshot in this session"; return }
-    let checkpoint = s.checkpoints[i]
-    if checkpoint.id == s.patch_id { s.notice = "Already viewed. Press r to check for edits"; return }
-    let info = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => { s.notice = "Cannot read current file"; return } }
-    if info.kind != .File || info.len > CHECKPOINT_LIMIT || s.identity.is_empty() || s.files[s.file].binary {
+    if s.baseline.is_empty() { s.notice = "No viewed snapshot in this session. Finish a review first"; return }
+    for f in s.files {
+        if f.mark == .Pending {
+            s.search.scan = .Round
+            s.search.distance = 1
+            return
+        }
+    }
+    s.round = true
+    focus_round(mut s, mut io)
+    if io.cancelled || !s.notice.is_empty() { s.round = false }
+}
+
+priv fn focus_round(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if s.files[s.file].mark == .Viewed {
+        let target = outstanding(s)
+        if target == std.u64.MAX { s.notice = "All files viewed. Press r to check for edits"; return }
+        open_file(mut s, target, mut io)
+    } else { show_round(mut s, mut io) }
+}
+
+priv fn show_round(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if !s.round || !s.original.rows.is_empty() || shown_mark(s) != .Changed { return }
+    let patch = round_patch(mut s, s.file, s.patch_id.clone(), s.identity.clone(), mut io)
+    if !patch.is_empty() { enter_since(mut s, patch) }
+}
+
+priv fn round_patch(mut s: Review, file: u64, id: str, index: str, mut io: Console) -> str needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let path = s.files[file].path
+    let i = for i in 0..s.baseline.len() {
+        if s.baseline[i].path == path { break i }
+    } else { return "" }
+    let checkpoint = s.baseline[i]
+    if checkpoint.id == id { return "" }
+    let info = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => { s.notice = "Cannot read current file"; return "" } }
+    if info.kind != .File || info.len > CHECKPOINT_LIMIT || index.is_empty() || s.files[file].binary {
         s.notice = "Since viewed needs a text file up to 256 KiB"
-        return
+        return ""
     }
-    let patch = since_patch(s, checkpoint.text, mut io) catch {
-        std.sys.IoError { .. } => { s.notice = "Cannot compare viewed snapshot"; return },
-        std.sys.Nonzero { .. } => { s.notice = "Git failed to compare viewed snapshot"; return }
+    let patch = since_patch(s, file, checkpoint.text, mut io) catch {
+        std.sys.IoError { .. } => { s.notice = "Cannot compare viewed snapshot"; return "" },
+        std.sys.Nonzero { .. } => { s.notice = "Git failed to compare viewed snapshot"; return "" }
     }
-    if patch.is_empty() && matches_blob(checkpoint.text, new_blob(s.identity)) { s.notice = "No text changes since viewed"; return }
-    enter_since(mut s, patch)
+    if patch.is_empty() && matches_blob(checkpoint.text, new_blob(index)) { s.notice = "No text changes since viewed"; return "" }
+    if new_blob(identity(patch)) != new_blob(index) { s.notice = "File changed. Press r to refresh"; return "" }
+    patch
 }
 
 priv fn enter_since(mut s: Review, patch: str) {
@@ -150,8 +192,6 @@ priv fn enter_since(mut s: Review, patch: str) {
     swap_projection(mut s)
     s.sections = hunk_sections(patch)
     set_rows(mut s, project(patch))
-    s.sidebar_active = false
-    s.search.query = ""
 }
 
 test "viewed checkpoints reject stale bytes and evict the oldest file" {
@@ -181,4 +221,23 @@ test "switching projections restores full context coordinates and does not chang
     swap_projection(mut s)
     assert edit_line(s.rows, s.cursor) == 11 && s.top == 1 && s.horizontal == 4
     assert s.context.full && s.patch_id == "whole" && shown_mark(s) == .Changed
+}
+
+test "a round advances only when every file is reviewed and keeps unchanged files visible" {
+    let a = File { path: "a", label: "a", fresh: false, mark: .Viewed }
+    let b = File { path: "b", label: "b", fresh: false, mark: .Viewed }
+    let s = Review { files: [move a, move b], checkpoints: [Checkpoint { path: "a", id: "first", text: "one" }] }
+    complete_round(mut s)
+    s.checkpoints[0].id = "second"
+    s.files[1].mark = .Partial
+    complete_round(mut s)
+    assert s.baseline[0].id == "first"
+    s.files[1].mark = .Viewed
+    complete_round(mut s)
+    assert s.baseline[0].id == "second"
+    let tree = build_tree(s.files, Tree {})
+    let grid = terminal.new_grid(24, 4)
+    draw_tree(mut grid, mut tree, s.files, 0, true, 24, 3, 0, true)
+    assert terminal.cell_text(grid, 0, 2) == "✓"
+    assert terminal.attr_has(terminal.cell_style(grid, 4, 2).attr, terminal.ATTR_DIM)
 }

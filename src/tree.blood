@@ -146,16 +146,20 @@ priv fn fold(mut t: Tree, all: bool) {
 
 priv fn tree_motion(mut s: Review, down: bool, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let at = s.tree.selected
-    if down && at + 1 < s.tree.visible.len() { at += 1 }
-    else if !down && at > 0 { at -= 1 }
-    else { return }
+    loop {
+        if down && at + 1 < s.tree.visible.len() { at += 1 }
+        else if !down && at > 0 { at -= 1 }
+        else { return }
+        let candidate = s.tree.nodes[s.tree.visible[at]].file
+        if !s.round || candidate == std.u64.MAX || s.files[candidate].mark != .Viewed { break }
+    }
     let file = s.tree.nodes[s.tree.visible[at]].file
     if file == std.u64.MAX || file == s.file { s.tree.selected = at; return }
     open_file(mut s, file, mut io)
 }
 
 priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: u64,
-                  focused: bool, width: u64, height: u64, edge: u64) {
+                  focused: bool, width: u64, height: u64, edge: u64, round: bool) {
     if t.selected < t.top { t.top = t.selected }
     if t.selected >= t.top + height { t.top = t.selected + 1 - height }
     if t.visible.len() <= height { t.top = 0 }
@@ -173,6 +177,10 @@ priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: 
             let f = files[n.file]
             status = f.status.clone()
             if !selected { color = plain(if status == "A" { 2 } else if status == "D" { 1 } else { 3 }) }
+            if round && f.mark == .Viewed && !selected {
+                style = pen(8, terminal.ATTR_DIM)
+                color = style
+            }
             match f.mark {
                 .Partial => put(mut g, x, y, 1, "◐", plain(6)),
                 .Viewed => put(mut g, x, y, 1, "✓", plain(2)),

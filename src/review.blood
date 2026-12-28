@@ -35,6 +35,8 @@ priv enum Update { Current, Changed, Gone }
 
 priv struct Review {
     checkpoints: Vec<Checkpoint> = []
+    baseline: Vec<Checkpoint> = []
+    round: bool = false
     original: Projection = Projection {}
     update: Update = .Current
     held_mark: Mark = .Unread
@@ -230,8 +232,13 @@ priv fn navigate(mut s: Review, key: u32) {
     s.pending_g = key == 'g' && !start
     if start { s.cursor = 0; s.top = 0 }
     if key == 'G' && !s.rows.is_empty() { s.cursor = s.rows.len() - 1 }
-    if key == NEXT_FILE && s.file + 1 < s.files.len() { s.file += 1 }
-    if key == PREV_FILE && s.file > 0 { s.file -= 1 }
+    if key == NEXT_FILE || key == PREV_FILE {
+        let i = s.file
+        while (key == NEXT_FILE && i+1 < s.files.len()) || (key == PREV_FILE && i > 0) {
+            i = if key == NEXT_FILE { i+1 } else { i-1 }
+            if !s.round || s.files[i].mark != .Viewed { s.file = i; break }
+        }
+    }
     if key == 'J' || key == 'K' {
         let next = key == 'J'
         let i = s.cursor

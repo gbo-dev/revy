@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(master, b"rd")
         read_until(master, b"d all changes")
         os.write(master, b"v")
-        read_until(master, b"Viewed")
+        read_until(master, "✓".encode())
         os.write(master, b"q")
         assert proc.wait(timeout=3) == 0
     finally:
@@ -101,3 +101,53 @@ with tempfile.TemporaryDirectory() as directory:
         os.close(slave)
     review(root, env, b"Viewed")
     print("Since viewed, stale file recovery and full patch identity passed")
+
+with tempfile.TemporaryDirectory() as directory:
+    home = Path(directory)
+    root = home / "repo"
+    root.mkdir()
+    env = dict(os.environ, XDG_CONFIG_HOME=str(home / "config"), XDG_STATE_HOME=str(home / "state"), TERM="xterm-256color")
+    files = [root / f"{name}.txt" for name in "abc"]
+    for file in files:
+        file.write_text(f"BASE_{file.stem}\n")
+    for args in [["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "-qm", "base"]]:
+        subprocess.run(["git", *args], cwd=root, env=env, check=True)
+    for file in files:
+        file.write_text("FIRST_ALPHA\n" if file.stem == "a" else f"ONE_{file.stem}\n")
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
+    proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, env=env)
+    try:
+        read_until(master, b"q quit")
+        os.write(master, b"   ")
+        read_until(master, b"All files viewed")
+        for file in (files[0], files[2]):
+            file.write_text(f"TWO_{file.stem}\n")
+        (root / "d.txt").write_text("BRAND_NEW\n")
+        os.write(master, b"r")
+        read_until(master, b"1/4 viewed  2 changed")
+        os.write(master, b"d")
+        frame = read_until(master, b"d all changes", strip_styles=True)
+        assert b"ROUND" in frame and b"ONE_c" in frame, frame
+        os.write(master, b"\x0b")
+        read_until(master, b"FIRST_ALPHA", strip_styles=True)
+        os.write(master, b"1j")
+        read_until(master, b"ONE_c", strip_styles=True)
+        os.write(master, b"2/FIRST_ALPHA\r")
+        read_until(master, b"FIRST_ALPHA", strip_styles=True)
+        os.write(master, b"\x1b")
+        read_until(master, b"d all changes")
+        os.write(master, b"  ")
+        read_until(master, b"BRAND_NEW")
+        os.write(master, b"d")
+        read_until(master, b"ALL")
+        os.write(master, b"q")
+        assert proc.wait(timeout=3) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+        os.close(slave)
+    print("Round mode spans files, skips reviewed paths and shows new additions")

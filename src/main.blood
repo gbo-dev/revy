@@ -299,7 +299,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             if copy_key(mut s, motion, mut io) { continue }
         }
-        if motion == 'd' || (!s.original.rows.is_empty() && motion == terminal.KEY_ESCAPE) {
+        if motion == 'd' || (s.round && motion == terminal.KEY_ESCAPE && s.search.query.is_empty()) {
             toggle_since(mut s, mut io)
             io.last = Frame {}
             continue
@@ -452,4 +452,5 @@ priv fn open_file(mut s: Review, file: u64, mut io: Console) needs { std.sys.Pro
         std.sys.IoError { .. } => { s.file = before; s.notice = "Cannot open file" },
         std.sys.Nonzero { .. } => { s.file = before; s.notice = "Git failed to load file" }
     }
+    if s.file != before { show_round(mut s, mut io) }
 }

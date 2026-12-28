@@ -72,6 +72,7 @@ priv fn toggle_viewed(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoErro
     }
     s.progress = ""
     remember(mut s)
+    complete_round(mut s)
     leave_since(mut s)
 }
 
@@ -102,6 +103,7 @@ priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError 
         set_shown_mark(mut s, .Partial)
     }
     remember(mut s)
+    complete_round(mut s)
     s.progress = move bits
     if h < s.hunks { navigate(mut s, 'J') }
 }

@@ -7,7 +7,7 @@ priv enum Prompt { Closed, Find, Files, Note, Notes, Report, Scope }
 priv struct Candidate { file: u64, score: u64 }
 
 @derive(Copy, Eq)
-priv enum Scan { Text, Outstanding, AllMarks }
+priv enum Scan { Text, Outstanding, AllMarks, Round }
 
 priv struct Search {
     prompt: Prompt = .Closed
@@ -95,7 +95,7 @@ priv fn seek(mut s: Review, back: bool, initial: bool = false) {
     s.search.distance = 1
 }
 
-// Read at most one patch between input polls. Leave the displayed review intact until a hit.
+// Read at most one file between input polls. Leave the displayed review intact until a hit.
 priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let d = s.search.distance
     let back = s.search.back
@@ -106,14 +106,24 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
         return
     }
     let file = (s.file + (if back { s.files.len() - d } else { d })) % s.files.len()
+    if s.round && s.files[file].mark == .Viewed { s.search.distance = d+1; return }
     let patch = patch_for(s.files[file], s.comparison, mut io) catch {
         std.sys.IoError { .. } => { s.notice = "Search stopped at unreadable file"; return },
         std.sys.Nonzero { .. } => { s.notice = "Git search failed"; return }
     }
-    let rows = project(patch)
+    let delta = ""
+    if s.round && s.files[file].mark == .Changed {
+        delta = round_patch(mut s, file, fingerprint(patch), identity(patch), mut io)
+        if !s.notice.is_empty() || io.cancelled { return }
+    }
+    let rows = if delta.is_empty() { project(patch) } else { project(delta) }
     if find_row(rows, s.search.query, back, 0) is .Some(i) {
         s.file = file
-        display_patch(mut s, patch, move rows)
+        if delta.is_empty() { display_patch(mut s, patch, move rows) }
+        else {
+            display_patch(mut s, patch, project(patch))
+            enter_since(mut s, delta)
+        }
         s.cursor = i
     } else { s.search.distance = d + 1 }
 }
@@ -142,12 +152,7 @@ priv fn prompt_key(mut s: Review, code: u32, mods: u8, mut io: Console) needs { 
             if s.search.choices.is_empty() { s.notice = "No matching files"; return }
             let file = s.search.choices[s.search.selected].file
             if file == s.file { follow_file(mut s.tree, file); return }
-            let patch = patch_for(s.files[file], s.comparison, mut io) catch {
-                std.sys.IoError { .. } => { s.notice = "Cannot open file"; return },
-                std.sys.Nonzero { .. } => { s.notice = "Git unavailable"; return }
-            }
-            s.file = file
-            display_patch(mut s, patch, project(patch))
+            open_file(mut s, file, mut io)
         } else {
             if !s.search.input.is_empty() { s.search.query = s.search.input.clone() }
             seek(mut s, false, true)

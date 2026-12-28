@@ -59,7 +59,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | O | Visit the next unreviewed file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
-| d | Toggle changes since you marked this file viewed in this session |
+| d | Switch between the full comparison and the latest review round |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh and verify all saved marks in the comparison |
 | F | Run a read-only final review check |
@@ -166,13 +166,15 @@ Press `v` to mark the displayed file viewed or clear the mark. A checkmark means
 
 State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
 
-### Since viewed
+### Review rounds
 
-Mark a working-tree file viewed with `v` or Space. Leave Revy open while you or an agent edit it. Press `r` to recheck marks, `O` to find unreviewed files and `d` on a changed file. **Since viewed** compares the text you acknowledged with the refreshed file. The left side shows the viewed version and the right side shows the current version.
+Finish a working-tree review with Space or `v` and leave Revy open. When every file is marked viewed, Revy keeps the available reviewed text as a checkpoint. After another editing pass, press `r` to refresh and recheck marks, then `d` to switch from the blue **ALL** badge to the amber **ROUND** badge.
 
-Press `d` or Esc to restore the full comparison and its scroll position. Switching files or refreshing also returns to the full comparison. You can scroll, jump between changes with `J/K` and copy text in either view. Return to the full comparison for notes, context expansion and hunk progress. Marking viewed from either view acknowledges the complete patch.
+In ROUND, checked files stay visible and dimmed. Ctrl+j/k, file-tree movement and cross-file text search skip verified files. Use the file finder to inspect one explicitly. A changed file with a checkpoint shows its previously reviewed text on the left and the latest version on the right. New files and files without usable snapshots show **Full patch**. Space accepts the whole current patch and moves to the next unreviewed file. The checkpoint advances only when every file is reviewed again.
 
-The prototype keeps up to 128 recent text snapshots in memory, limited to 256 KiB per file and 4 MiB total. Oldest snapshots leave first. Closing Revy discards the text. Viewed marks survive a restart, but they contain no source text for `d`. Historical comparisons, binary files, symlinks, deletions and files whose bytes differ from Git’s blob (for example through a clean filter) have no text snapshot. If the file changed during review or no snapshot is available, the full comparison stays open.
+Press `d` to return to ALL and restore the active file’s original diff and scroll position. Context expansion, hunk marking and notes use that full diff. The tree, scope totals and final check always cover the current Git comparison. A file that completely disappears from that comparison, such as a reverted edit, has no row in ROUND.
+
+The prototype holds the completed round and the next round in memory. Each set retains up to 128 recent text snapshots, 256 KiB per file and 4 MiB of text total. Only text captured when marking a file viewed in this process is available. Closing Revy discards it. Saved marks survive a restart. Historical comparisons, binary files, symlinks, deletions and files whose bytes differ from Git’s blob have no text snapshot.
 
 ## Final review check
 
