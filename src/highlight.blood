@@ -52,7 +52,7 @@ priv fn syntax_ink(tone: syntax.Tone, layout: Layout) -> terminal.Color {
             .Keyword => { return .Rgb { r: 251, g: 73, b: 52 } },
             .Function => { return .Rgb { r: 238, g: 189, b: 53 } },
             .StringLit => { return .Rgb { r: 152, g: 151, b: 26 } },
-            .Type => { return .Rgb { r: 142, g: 192, b: 124 } },
+            .Type | .Info => { return .Rgb { r: 142, g: 192, b: 124 } },
             .Variable | .Parameter | .Property => { return .Rgb { r: 127, g: 162, b: 172 } },
             _ => {}
         }
@@ -212,6 +212,7 @@ test "syntax palettes repaint cached tokens and preserve diff backgrounds" {
 test "GorgeousBox is the dark default and preserves change backgrounds" {
     let .Some(layout) = settings("syntax_theme=gorgeousbox") else { assert false; return }
     assert gorgeous(Layout {}) && gorgeous(layout)
+    assert syntax_ink(.Info, layout) == (terminal.Color.Rgb { r: 142, g: 192, b: 124 })
     assert syntax_ink(.Variable, layout) == (terminal.Color.Rgb { r: 127, g: 162, b: 172 })
     assert syntax_ink(.Comment, layout) == (terminal.Color.Rgb { r: 102, g: 92, b: 84 })
     let rows = project("@@ -1 +1 @@\n let item = 1\n")
