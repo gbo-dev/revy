@@ -293,7 +293,7 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"q quit")
         os.write(fd, b"I")
         read_until(fd, b"No notes on this patch")
-        os.write(fd, b"W")
+        os.write(fd, b"w")
         read_until(fd, b"ED_END")
         os.write(fd, b"V")
         read_until(fd, b"j/k extend")

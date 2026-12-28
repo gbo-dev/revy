@@ -36,7 +36,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | V | Start line selection. Extend with j/k, choose the old/new side with h/l and cancel with Esc |
 | y | Copy selected lines or the active file path via terminal OSC 52 |
 | T | Switch light and dark diff colors |
-| W | Toggle soft wrapping |
+| w | Toggle soft wrapping |
 | h / l or ← / → | Scroll both sides horizontally |
 | Ctrl+d / Ctrl+u | Move half a page down / up |
 | PageDown / PageUp | Move a page down / up |
@@ -118,7 +118,7 @@ The footer shows the branch or revision, selected path, additions, deletions, hu
 
 Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span.
 
-The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `W` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Returning from the editor refreshes the review.
+The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `w` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Returning from the editor refreshes the review.
 
 A muted background and a single gutter dot mark the missing side of an addition or deletion. In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
 
@@ -168,11 +168,13 @@ State is local to the directory you launched from. Opening a subdirectory starts
 
 ### Review rounds
 
+Press `r` to refresh without switching modes. If the footer shows **ALL**, you already have the full comparison. **ROUND** compares against your last completed review in this session. Opening Revy alone creates no checkpoint.
+
 Finish a working-tree review with Space or `v` and leave Revy open. When every file is marked viewed, Revy keeps the available reviewed text as a checkpoint. After another editing pass, press `r` to refresh and recheck marks, then `d` to switch from the blue **ALL** badge to the amber **ROUND** badge.
 
 In ROUND, checked files stay visible and dimmed. Ctrl+j/k, file-tree movement and cross-file text search skip verified files. Use the file finder to inspect one explicitly. A changed file with a checkpoint shows its previously reviewed text on the left and the latest version on the right. New files and files without usable snapshots show **Full patch**. Space accepts the whole current patch and moves to the next unreviewed file. The checkpoint advances only when every file is reviewed again.
 
-Press `d` to return to ALL and restore the active file’s original diff and scroll position. Context expansion, hunk marking and notes use that full diff. The tree, scope totals and final check always cover the current Git comparison. A file that completely disappears from that comparison, such as a reverted edit, has no row in ROUND.
+Press `d` (or Esc with no active prompt or search) to return to ALL and restore the active file’s original diff and scroll position. Context expansion, hunk marking and notes use that full diff. The tree, scope totals and final check always cover the current Git comparison. A file that completely disappears from that comparison, such as a reverted edit, has no row in ROUND.
 
 The prototype holds the completed round and the next round in memory. Each set retains up to 128 recent text snapshots, 256 KiB per file and 4 MiB of text total. Only text captured when marking a file viewed in this process is available. Closing Revy discards it. Saved marks survive a restart. Historical comparisons, binary files, symlinks, deletions and files whose bytes differ from Git’s blob have no text snapshot.
 

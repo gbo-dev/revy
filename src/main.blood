@@ -347,7 +347,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if motion == 'W' {
+        if motion == 'w' {
             s.comparison.layout.wrap = !s.comparison.layout.wrap
             s.original.wrap = Wrap {}
             s.original.horizontal = 0
