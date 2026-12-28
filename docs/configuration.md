@@ -18,8 +18,8 @@ borders = false
 - `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest. A non-default split takes precedence over the 40-column target when at least 88 columns remain for the diff.
 - `compact_folders` displays chains of single-child directories as one expandable row.
 - `wrap` enables soft wrapping. Use `--wrap` at launch or press `w` to toggle wrapping during review.
-- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override the palette or press `T` during review. The surrounding UI inherits the terminal background.
-- `syntax_theme` defaults to `gorgeousbox`, which pairs GorgeousBox dark with Revy light. Choose `revy` for the original dark and light palettes or `terminal` for ANSI syntax colors. All three preserve diff backgrounds and line numbers.
+- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override it at launch. The surrounding UI inherits the terminal background.
+- `syntax_theme` defaults to `gorgeousbox`, which pairs GorgeousBox dark with Revy light. Choose `revy` for the original dark and light palettes or `terminal` for ANSI syntax colors. Press `T` to cycle through syntax themes for this session. Light mode cycles between Revy and Terminal because GorgeousBox shares the Revy light palette.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
 Use one setting per line. Comments start with `#`. Invalid settings, unreadable files and files over 16 KiB produce a warning and fall back to defaults.

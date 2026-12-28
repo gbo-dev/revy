@@ -37,7 +37,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | b | Review, copy or print notes across files |
 | V | Start line selection. Extend with j/k, choose the old/new side with h/l and cancel with Esc |
 | y | Copy selected lines or the active file path via terminal OSC 52 |
-| T | Switch light and dark diff colors |
+| T | Cycle syntax themes |
 | w | Toggle soft wrapping |
 | h / l or ← / → | Scroll both sides horizontally |
 | Ctrl+d / Ctrl+u | Move half a page down / up |
@@ -105,7 +105,7 @@ A separator counts omitted lines between disconnected ranges. It anchors to the 
 
 Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page.
 
-Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Color terminals omit the change signs in both unified and split views. Monochrome terminals keep them. The default pairs GorgeousBox syntax with Lumen-inspired diff colors. Press `T` to switch between dark and light diff and syntax colors. You can also [use terminal colors for syntax](configuration.md).
+Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Color terminals omit the change signs in both unified and split views. Monochrome terminals keep them. The default pairs GorgeousBox syntax with Lumen-inspired diff colors. Press `T` to cycle through GorgeousBox, Revy and Terminal. The footer names the selected theme. This keeps your background mode and leaves the [startup settings](configuration.md) unchanged.
 
 Adjust the [pane widths and compact folders](configuration.md) in the optional user config. Long paths drop leading directories first, as in `…/module/one.go`. A long filename gets a middle ellipsis to keep the extension visible. Panes are borderless by default. Use `revy --borders` for a frame with shared edges around the file tree and diff panes.
 

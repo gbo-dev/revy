@@ -246,6 +246,9 @@ with tempfile.TemporaryDirectory() as directory:
     with viewer(root) as fd:
         frame = read_until(fd, b"q quit")
         assert "┬".encode() in frame
+        for name in (b"Revy", b"Terminal", b"GorgeousBox"):
+            os.write(fd, b"T")
+            read_until(fd, name)
     with viewer(root, "--no-borders") as fd:
         assert "┬".encode() not in read_until(fd, b"q quit")
     config.write_text("old_percent = 0\n")

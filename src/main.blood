@@ -374,7 +374,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if motion == 'T' {
-            s.comparison.layout.light = !s.comparison.layout.light
+            let name = cycle_palette(mut s.comparison.layout)
+            s.notice = "Syntax theme: $name"
             io.last = Frame {}
             continue
         }

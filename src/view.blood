@@ -561,7 +561,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "r    refresh & check", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",
         "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
-        "[ ]  old/new", "=    split", "U    unified", "w    wrap", "T    theme"
+        "[ ]  old/new", "=    split", "U    unified", "w    wrap", "T    cycle theme"
     ] }
     let width = std.num.min(w, 46)
     let cols: u64 = if width >= 44 { 2 } else { 1 }
