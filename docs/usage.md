@@ -11,6 +11,7 @@ Run `revy` from the directory you want to review. Scroll with `j/k`, jump betwee
 | `revy --stacked A..B` | First-parent commits, oldest first, up to 256 |
 | `revy pr NUMBER [BASE]` | Fetch a GitHub-style pull head from origin and compare from its merge base with BASE (default local HEAD) |
 | `revy show [REV]` | One commit, default HEAD, first parent for merges |
+| `revy feedback [REV]` | Print current line notes for a comparison to stdout |
 | `revy --watch [REV]` | Follow working-tree changes, including when initially clean |
 
 In a stack, `>` and `<` advance and go back one commit. Ctrl+j and Ctrl+k still navigate files. Reopen to resolve the range again.
@@ -32,7 +33,8 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | Keys | Action |
 | --- | --- |
 | j / k or ↓ / ↑ | Move down / up in the focused pane |
-| i / I | Edit a local line note / browse notes on this patch |
+| i / I | Place a line note / browse notes on this patch |
+| b | Review, copy or print notes across files |
 | V | Start line selection. Extend with j/k, choose the old/new side with h/l and cancel with Esc |
 | y | Copy selected lines or the active file path via terminal OSC 52 |
 | T | Switch light and dark diff colors |
@@ -150,15 +152,43 @@ You can still navigate to other files. Revy blocks marks and notes on an oversiz
 
 ## Local notes
 
-Press `i` to annotate the same row that scrolling, search or a hunk jump targets. Enter saves and Esc cancels. Clear the text and press Enter to delete. Press `I` to browse the current file’s notes, move with j/k and press Enter to jump. Expand full context if the target is outside the visible patch.
+Press `i` at a hunk, search result or the first visible line. A diamond marks the target and the prompt shows the side and source line. While the prompt is empty, move with ↑/↓ and choose old or new with ←/→. Typing locks the location. Enter saves and Esc cancels. Clear the text and press Enter to delete.
 
-Notes are plain text stored locally in the review state directory under `notes/`, keyed by file and exact patch. Reopening the same patch restores its notes. Different versions keep separate notes. Each patch has a 64 KiB limit. PR mode uses the same local notes and does not publish them.
+For Vim-style movement, press `V`, use `j/k` and `h/l`, then press `i` to comment on the endpoint. Press `a` first to reach unchanged lines elsewhere in the file. A replacement can have separate old and new comments. Existing notes that stored both coordinates open on the new side.
+
+Press `I` to browse the current file’s notes. Move with `j/k`, press Enter to jump or `i` to edit. Expand full context if the target is outside the visible patch. Use ALL for notes on files showing a since-viewed diff.
+
+Notes are plain text stored locally in the review state directory under `notes/`, keyed by file and exact patch. Reopening the same patch restores its notes. Different versions keep separate notes. Each patch has a 64 KiB limit. Marking a file viewed keeps its notes. PR mode never publishes them.
+
+## Review feedback
+
+Press `b` to preview all current notes across the comparison. Notes are grouped by file and ordered by source line. All start selected.
+
+- Move with `j/k` and use Space to include or exclude a comment for this export.
+- Press `y` to send the selection to the [terminal clipboard](#copying) and stay in the review.
+- Press `p` to leave the viewer and print the selection in your terminal.
+- Esc or `b` closes the preview. Neither export clears the notes.
+
+For plain stdout without the TUI, run `revy feedback` from the same directory. It prints all matching notes. Use the same comparison as your review, for example `revy feedback main...@` or `revy feedback show HEAD`. For stacks and PRs, use `b` in the open review. A stack export covers the active commit.
+
+```text
+src/cache.go
+  old 24: Keep the existing timeout.
+  new 31: Handle an empty cache key.
+
+tests/cache_test.go
+  new 82: Cover the timeout case.
+```
+
+The preview checks the current Git patch for each annotated path and rechecks selected patches before export. A change during preview stops export. Reopen the preview to check again. Notes on other versions of a path in the comparison are excluded with a warning. The command sends warnings to stderr and writes nothing to stdout if no notes match. Paths outside the comparison are omitted. Feedback is limited to 1 MiB including space reserved for labels. Revy creates no export file.
 
 ## Copying
 
 Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes. Selected lines use the displayed text, including expanded tabs and sanitized control characters, up to 1 MiB. Missing sides and omitted context are skipped. Wrapping does not insert extra line breaks.
 
 ## Viewed files
+
+When several hunks are visible, the header shows the active hunk number. A gutter line marks its extent in split view. Unified view emphasizes the active change signs. Use `J/K` to move between hunks and `m` to toggle the active hunk and advance. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
 
 Hunk marks persist across restarts without a time limit. They belong to the exact file patch. A new patch invalidates partial and complete progress for that file. Other files retain their marks.
 

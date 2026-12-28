@@ -37,7 +37,7 @@ priv fn collect(mut child: std.sys.IoChild, mut io: Console, bounded: bool) -> s
         let now = io.host.now()
         // Slow discovery earns a cancellable progress frame. Fast clean
         // launches never enter raw mode or read from the shell's input.
-        if now >= check && (io.opened || now - start >= 100_000_000) && activate(mut io) {
+        if !io.batch && now >= check && (io.opened || now - start >= 100_000_000) && activate(mut io) {
             check = now + GIT_SLICE
             if !shown && now - start >= 100_000_000 { show_busy(mut io); shown = true }
             if interrupted(mut io) { fail std.sys.io_of(std.os.EINTR, "git") }

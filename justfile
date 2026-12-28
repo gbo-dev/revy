@@ -34,7 +34,7 @@ perf: build
     GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/perf.py
 
 # Run correctness checks and enforce the performance requirements.
-verify: check perf editor-test viewed-test refresh-test cancel-test
+verify: check perf editor-test viewed-test refresh-test cancel-test feedback-test
 
 # Check terminal handoff, line targeting, refresh and editor failure.
 editor-test: build
@@ -61,3 +61,7 @@ profile: build
 # Interrupt stalled Git groups and verify the previous patch remains usable.
 cancel-test: build
     GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/cancel_test.py
+
+# Check note coordinates, local feedback export and stale-patch handling.
+feedback-test: build
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/feedback_test.py

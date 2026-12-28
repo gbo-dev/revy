@@ -81,7 +81,7 @@ priv fn toggle_viewed(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoErro
 // Its bit positions only have meaning for this exact condensed patch.
 priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError } {
     let h = s.rows[s.cursor].hunk
-    if h == 0 { s.notice = "No hunk here"; return }
+    if h == 0 || s.rows[s.cursor].extra { s.notice = "No hunk here"; return }
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
     let path = "${s.dir}/${fingerprint(s.files[s.file].path)}"
     let mark = shown_mark(s)

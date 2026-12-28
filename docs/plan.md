@@ -29,7 +29,7 @@ A viewed mark records a human action. Revalidation checks whether the patch stil
 | --- | --- | --- |
 | 1 | Make everyday review easy | Inspect scope and read comfortably beside an agent. |
 | 2 | Make repeat reviews reliable | Return after an edit and find every file that needs another look. |
-| 3 | Turn notes into actionable feedback | Hand corrections to any agent and check the next revision against them. |
+| 3 | Follow up on feedback | Check whether the next revision addresses the [exported notes](usage.md#review-feedback). |
 
 Protect the [performance budgets](requirements.md) throughout. Prioritize progress, revalidation and responsive rendering over new integrations. The milestones describe useful increments and can overlap.
 
@@ -38,23 +38,6 @@ Protect the [performance budgets](requirements.md) throughout. Prioritize progre
 ### Assess background checks
 
 Consider bounded idle verification only if the explicit check leaves too much waiting in real reviews. Preserve lazy startup and foreground responsiveness. Avoid periodic Git polling.
-
-## 3. Feedback for agents
-
-Build on [local line notes](usage.md#local-notes). Let reviewers collect notes across files, inspect them together and export selected feedback as Markdown. Consider JSON if tools need structured input. A possible `revy feedback` output follows.
-
-```markdown
-## Review feedback
-
-### src/auth/session.go:84
-
-Preserve the previous rejection behavior for expired sessions.
-Add a regression test for expiry during refresh.
-```
-
-Keep the revision or patch identity, path, side and source line with each note. Surface outdated notes when a patch changes. Require an explicit decision before moving a note to another line or publishing it. Keep export local and let the reviewer choose what to share.
-
-PR snapshots currently support GitHub-style pull refs on origin and local notes. Defer remote publishing. Keep provider-specific behavior outside the renderer and credentials outside Revy.
 
 ## Safety and performance
 

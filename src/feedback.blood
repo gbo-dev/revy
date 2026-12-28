@@ -1,0 +1,175 @@
+namespace revy
+
+priv struct FeedbackItem {
+    file: u64
+    id: str
+    note: Comment
+    included: bool = true
+}
+
+priv struct Feedback {
+    items: Vec<FeedbackItem> = []
+    stale: u64 = 0
+    warning: str = ""
+}
+
+// Discover annotated paths first. Only these need another patch read.
+priv fn collect_feedback(s: Review, mut io: Console) -> Feedback needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+    let result = Feedback {}
+    let dir = "${s.dir}/notes"
+    if s.dir.is_empty() { fail std.sys.io_of(std.os.EINVAL, "notes") }
+    if !std.sys.Fs.exists(dir)? { return result }
+    let versions: Map<str, u64> = Map.new()
+    for entry in std.sys.Fs.list(dir)? {
+        let name = entry.name
+        if entry.kind != .File || name.len() != 129 || name.byte(64) != '-' { continue }
+        if std.sys.Fs.lstat("$dir/$name")?.len == 0 { continue }
+        let count = versions.get(name[0..64]) ?? 0
+        versions.insert(name[0..64].clone(), count+1)
+    }
+    let size: u64 = 0
+    for i in 0..s.files.len() {
+        let file = s.files[i]
+        let hash = fingerprint(file.path)
+        let count = versions.get(hash) ?? 0
+        if count == 0 { continue }
+        if !io.batch && interrupted(mut io) { fail std.sys.io_of(std.os.EINTR, "feedback") }
+        let patch = patch_for(file, s.comparison, mut io)?
+        let id = fingerprint(patch)
+        let notes = read_notes("$dir/$hash-$id")?
+        if count > 1 || notes.is_empty() {
+            result.stale += 1
+            if result.warning.is_empty() { result.warning = file.label.clone() }
+        }
+        let group: Vec<Comment> = []
+        for raw in notes.lines() {
+            if raw.is_empty() { continue }
+            let .Some(note) = comment(raw) else { fail std.sys.io_of(std.os.EINVAL, "invalid note") }
+            size += file.label.len() + note.text.len() + 48
+            if size > 1048576 { fail std.sys.io_of(std.os.EFBIG, "feedback limit") }
+            group.push(move note)
+        }
+        group.sort_by { a, b => a.line.cmp(b.line) }
+        for note in group { result.items.push(FeedbackItem { file: i, id: id.clone(), note: note.clone() }) }
+    }
+    result
+}
+
+priv fn feedback_text(s: Review) -> str {
+    let text = ""
+    let last = std.u64.MAX
+    for item in s.search.feedback.items {
+        if !item.included { continue }
+        if last != item.file {
+            if !text.is_empty() { text.push("\n") }
+            text.push(s.files[item.file].label)
+            text.push("\n")
+            last = item.file
+        }
+        text.push("  ${location(item.note.old, item.note.line)}: ${item.note.text}\n")
+    }
+    text
+}
+
+priv fn prepare_feedback(mut s: Review, mut io: Console) -> bool needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let result = collect_feedback(s, mut io) catch {
+        std.sys.IoError { path: "feedback limit", .. } => { s.notice = "Feedback exceeds 1 MiB"; return false },
+        std.sys.IoError { path: "patch limit", .. } => { s.notice = "Cannot verify notes on oversized patch"; return false },
+        std.sys.IoError { .. } => { s.notice = "Cannot read feedback"; return false },
+        std.sys.Nonzero { .. } => { s.notice = "Git failed to check feedback"; return false },
+        std.Malformed { .. } => { s.notice = "Invalid local notes"; return false }
+    }
+    if result.stale > 0 {
+        result.warning = "Older notes excluded on ${result.stale} path(s) including ${result.warning}"
+    }
+    s.search.feedback = move result
+    s.search.selected = 0
+    if io.batch { return true }
+    if s.search.feedback.items.is_empty() {
+        s.notice = if s.search.feedback.stale > 0 { s.search.feedback.warning.clone() } else { "No notes in this comparison" }
+        return false
+    }
+    s.search.prompt = .Feedback
+    true
+}
+
+// A preview may stay open during another editing pass. Verify the selected
+// patches again before sending any text to stdout or the terminal clipboard.
+priv fn feedback_current(s: Review, mut io: Console) -> bool needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let last = std.u64.MAX
+    for item in s.search.feedback.items {
+        if !item.included || item.file == last { continue }
+        let patch = patch_for(s.files[item.file], s.comparison, mut io) catch {
+            std.sys.IoError { .. } => { return false },
+            std.sys.Nonzero { .. } => { return false }
+        }
+        if fingerprint(patch) != item.id { return false }
+        last = item.file
+    }
+    true
+}
+
+priv fn feedback_key(mut s: Review, key: u32, mut io: Console) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let at = s.search.selected
+    if key == 'j' || key == terminal.KEY_DOWN { s.search.selected = std.num.min(at+1, s.search.feedback.items.len()-1) }
+    else if key == 'k' || key == terminal.KEY_UP { if at > 0 { s.search.selected -= 1 } }
+    else if key == ' ' { s.search.feedback.items[at].included = !s.search.feedback.items[at].included }
+    else if key == 'q' { return .Quit }
+    else if key == 'y' || key == 'p' {
+        let text = feedback_text(s)
+        if text.is_empty() { s.notice = "Select at least one note"; return .Again }
+        if !feedback_current(s, mut io) { s.notice = "Patch changed or unavailable. Reopen feedback"; return .Again }
+        if key == 'p' { return .Print }
+        copy_text(mut s, text, mut io)
+    } else if key != terminal.KEY_ESCAPE && key != 'b' { return .Again }
+    else { s.search.prompt = .Closed; s.search.feedback = Feedback {} }
+    return .Again
+}
+
+priv fn draw_feedback(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
+    let data = s.search.feedback
+    let at = s.search.selected
+    let count: u64 = 0
+    for item in data.items { if item.included { count += 1 } }
+    put(mut g, 1, 0, w-1, "Feedback  $count/${data.items.len()} selected", pen(6, terminal.ATTR_BOLD))
+    let start: u64 = if data.stale > 0 && h >= 5 { 2 } else { 1 }
+    if start == 2 { put(mut g, 1, 1, w-1, data.warning, plain(3)) }
+    let bottom = h-1
+    let height = bottom-start
+    // Fit as many preceding notes as possible while keeping the active one visible.
+    let first = at
+    let used: u64 = 0
+    for offset in 0..(at+1) {
+        let text = data.items[at-offset].note.text
+        let pos: u64 = 0
+        used += 1
+        while pos < text.len() && used <= height {
+            pos = break_line(text, pos, w-4, g.width_method)
+            used += 1
+        }
+        if used > height { break }
+        first = at-offset
+    }
+    let y = start
+    for i in first..data.items.len() {
+        if y >= bottom { break }
+        let item = data.items[i]
+        let check = if item.included { "[x]" } else { "[ ]" }
+        let label = "$check ${s.files[item.file].label}  ${location(item.note.old, item.note.line)}"
+        let _ = terminal.put_str_fit(mut g, 1, y, w-2, label, if i == at { pen(6, terminal.ATTR_REVERSE) } else { plain(6) }, .Middle)
+        y += 1
+        let pos: u64 = 0
+        let text = item.note.text
+        while pos < text.len() && y < bottom {
+            let end = break_line(text, pos, w-4, g.width_method)
+            if end <= pos { break }
+            let style = if item.included { plain(0) } else { plain(8) }
+            if y+1 == bottom && end < text.len() {
+                let _ = terminal.put_str_fit(mut g, 3, y, w-4, text[pos..], style, .Right)
+            } else { put(mut g, 3, y, w-4, text[pos..end], style) }
+            pos = end
+            y += 1
+        }
+    }
+    put(mut g, 1, bottom, w-1, if s.notice.is_empty() { "y copy  p print & quit  Space select  j/k move  Esc close" } else { s.notice }, plain(6))
+}

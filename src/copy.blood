@@ -17,20 +17,28 @@ priv fn selected_lines(s: Review) -> Option<str> {
     if any { .Some(move out) } else { .None }
 }
 
+priv fn default_side(s: Review) -> bool {
+    s.panel == '[' || (s.panel != ']' && (s.rows[s.cursor].new_line == 0 || (s.wrap.unified && !s.wrap.lines.is_empty() && s.wrap.lines[s.wrap.top].row == s.cursor && s.wrap.lines[s.wrap.top].deletion)))
+}
+
+priv fn copy_text(mut s: Review, value: str, mut io: Console) needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+    let seq = terminal.clip_seq_for(value, io.screen.caps.mux)
+    let bytes: [u8] = seq
+    s.notice = if io.host.write(bytes) { "Sent to terminal clipboard" } else { "Clipboard write failed" }
+}
+
 priv fn copy_key(mut s: Review, key: u32, mut io: Console) -> bool needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
     let active = s.anchor != std.u64.MAX
     if key == 'y' {
         let text = if active { selected_lines(s) } else { Option.Some(s.files[s.file].path.clone()) }
         let .Some(value) = text else { s.notice = "Nothing to copy or selection exceeds 1 MiB"; return true }
-        let seq = terminal.clip_seq_for(value, io.screen.caps.mux)
-        let bytes: [u8] = seq
-        s.notice = if io.host.write(bytes) { "Sent to terminal clipboard" } else { "Clipboard write failed" }
+        copy_text(mut s, value, mut io)
         s.anchor = std.u64.MAX
         return true
     }
     if !active && key == 'V' && !s.sidebar_active {
         s.anchor = s.cursor
-        s.old_side = s.panel == '[' || (s.panel != ']' && (s.rows[s.cursor].new_line == 0 || (s.wrap.unified && s.wrap.lines[s.wrap.top].row == s.cursor && s.wrap.lines[s.wrap.top].deletion)))
+        s.old_side = default_side(s)
         return true
     }
     if !active { return false }

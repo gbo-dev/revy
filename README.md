@@ -33,6 +33,7 @@ revy main...@   # Review the current branch from its merge base with main
 | `j` / `k` · `J` / `K` | Scroll · jump between hunks |
 | `Ctrl+j` / `Ctrl+k` | Next / previous file |
 | `Enter` / `a` / `Esc` | Expand nearby lines / show the full file / collapse |
+| `i` / `b` | Leave a line note / collect [review feedback](docs/usage.md#review-feedback) |
 | `m` / `Space` | Mark a hunk / file viewed and advance |
 | `o` / `O` | Jump to the next unreviewed hunk / file |
 | `r` / `F` | Recheck saved marks / run the final review check |

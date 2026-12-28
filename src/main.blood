@@ -12,6 +12,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
         loop {
             match interact(mut s)? {
                 .Again => continue,
+                .Print => { std.sys.Stdio.write_out(feedback_text(s))?; return 0 }
                 .Quit => { return 0 }
                 .Error => { return 1 }
                 .Clean => { std.sys.Stdio.write_out("No changes\n")?; return 0 }
@@ -22,13 +23,14 @@ pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
 }
 
 @derive(Copy)
-priv enum Action { Quit, Edit, Error, Again, Clean }
+priv enum Action { Print, Quit, Edit, Error, Again, Clean }
 
 @derive(Copy)
 priv struct Key { code: u32, mods: u8, motion: u32 }
 
 priv struct Console {
     host: terminal.Host
+    batch: bool = false
     opened: bool = false
     git: str = "git"
     screen: terminal.Screen
@@ -67,12 +69,20 @@ priv fn present(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup
 priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     // Borrow descriptors for discovery without changing the caller's terminal.
     let screen = terminal.Screen.from_caps(terminal.caps_from_env(), if s.comparison.layout.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, 1, 1)
-    let io = Console { host: terminal.Host.from_fds(0, 1), screen: move screen }
+    let io = Console { batch: s.comparison.feedback, host: terminal.Host.from_fds(0, 1), screen: move screen }
     defer close_console(move io)
     if s.comparison.live && !activate(mut io) { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     let program = git_program(mut io)
     if io.cancelled { return .Quit }
     io.git = move program
+    if io.batch {
+        let _ = pin_history(mut s.comparison, mut io)?
+        let totals = Totals {}
+        s.files = list_files(s.comparison, mut io, mut totals)?
+        if !prepare_feedback(mut s, mut io) { std.sys.Stdio.eprintln(s.notice); return .Error }
+        if s.search.feedback.stale > 0 { std.sys.Stdio.eprintln(s.search.feedback.warning) }
+        return .Print
+    }
     let notice = s.notice.clone()
     s.notice = ""
     if s.comparison.live {
@@ -225,6 +235,12 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         io.at += 1
         s.notice = ""
         s.search.distance = 0
+        if s.search.prompt == .Feedback {
+            io.last = Frame {}
+            let action = feedback_key(mut s, motion, mut io)
+            if action is .Again { continue }
+            return action
+        }
         if s.search.prompt == .Scope {
             if motion == 'q' { return .Quit }
             scope_key(mut s, motion, mut io)
@@ -273,6 +289,11 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
+        if motion == 'b' {
+            let _ = prepare_feedback(mut s, mut io)
+            io.last = Frame {}
+            continue
+        }
         if motion == 'F' {
             final_check(mut s, mut io)
             io.last = Frame {}
@@ -295,7 +316,8 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         if s.files.is_empty() { continue }
         if sidebar_width(s, io.screen.cols.to_u64()) == 0 { s.sidebar_active = false }
         if motion != 'g' { s.pending_g = false }
-        if s.anchor != std.u64.MAX || motion == 'V' || motion == 'y' {
+        let selecting = s.anchor != std.u64.MAX
+        if selecting || motion == 'V' || motion == 'y' {
             io.last = Frame {}
             if copy_key(mut s, motion, mut io) { continue }
         }
@@ -399,7 +421,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
         }
         if motion == 'e' && !s.comparison.worktree { s.notice = "Historical comparison is read-only"; continue }
         if motion == 'i' || motion == 'I' {
-            begin_note(mut s, motion == 'I')
+            begin_note(mut s, motion == 'I', selecting)
             io.last = Frame {}
             continue
         }
