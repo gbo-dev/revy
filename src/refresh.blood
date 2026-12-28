@@ -103,8 +103,13 @@ priv fn watch_update(mut s: Review, mut io: Console) needs { std.sys.Host, std.o
     if index == next.files.len() {
         next.files.push(File { path: current.path.clone(), label: current.label.clone(), fresh: current.fresh, status: "-" })
     } else {
-        let patch = patch_for(next.files[index], s.comparison, mut io)?
-        update = if fingerprint(patch) == s.patch_id { .Current } else { .Changed }
+        update = try {
+            let patch = patch_for(next.files[index], s.comparison, mut io)?
+            if fingerprint(patch) == s.patch_id { Update.Current } else { Update.Changed }
+        } catch {
+            std.sys.IoError { path: "patch limit", .. } => Update.Changed,
+            _ => ?
+        }
     }
     let mark = shown_mark(s)
     next.files[index].mark = if update == .Current { mark } else { .Changed }

@@ -117,7 +117,7 @@ priv fn record_patch(mut a: Audit, s: Review, file: File, p: Proof) needs { std.
         .Changed => { a.changed += 1; "Changed" },
         .Partial => { a.partial += 1; "Partial" },
         .Unread => { a.unread += 1; "Unread" },
-        .Pending => { a.unverified += 1; "Mark unavailable" }
+        .Pending | .Oversized => { a.unverified += 1; "Mark unavailable" }
     }
     if mark != .Viewed || !extra.is_empty() { a.issues.push("$extra$state  ${file.label}") }
 }
@@ -135,7 +135,7 @@ priv fn audit_files(mut a: Audit, s: Review, fresh: Review, mut io: Console) nee
         }
         let reason = "Unavailable"
         let result: Option<Vec<Proof>> = read_batch(fresh, indices, mut io, true) catch {
-            std.sys.IoError { path: "patch limit", .. } => { reason = "Oversized (>8 MiB)"; .None },
+            std.sys.IoError { path: "patch limit", .. } => { reason = "Oversized (8 MiB or 100000 lines)"; .None },
             std.sys.IoError { .. } => .None,
             std.sys.Nonzero { .. } => .None
         }

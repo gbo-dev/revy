@@ -163,7 +163,7 @@ priv fn footer(mut g: terminal.Grid, s: Review, w: u64, y: u64, status: str) {
     let plus = "+${s.added}"
     let minus = "-${s.removed}"
     let reserve = plus.len() + minus.len() + 3
-    if split > x + reserve + 3 {
+    if shown_mark(s) != .Oversized && split > x + reserve + 3 {
         x = put_path(mut g, x, y, split - x - reserve, s.files[s.file].label, plain(0)) + 1
         let green = plain(0)
         green.fg = if s.comparison.layout.light { .Rgb { r: 36, g: 100, b: 60 } } else { .Rgb { r: 80, g: 200, b: 120 } }
@@ -447,6 +447,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     }
     if !s.help && !s.search.query.is_empty() {
         put(mut screen.grid, 0, h - 1, w, " /${s.search.query}   n next   N previous   Esc clear   q quit", accent)
+        return
+    }
+    if !s.help && shown_mark(s) == .Oversized {
+        footer(mut screen.grid, s, w, h-1, if s.round { " Oversized  d all changes" } else { " Oversized  ? help  q quit" })
         return
     }
     if !s.help && s.round {

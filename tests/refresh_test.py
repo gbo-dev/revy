@@ -34,13 +34,14 @@ def viewer(root, *args, width=120, height=24):
         os.close(slave)
 
 
+def git(*args):
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                    *args], cwd=root, check=True)
+
+
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "repo"
     root.mkdir()
-
-    def git(*args):
-        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
-                        *args], cwd=root, check=True)
 
     git("init", "-q")
     file = root / "story.txt"
@@ -253,6 +254,11 @@ with tempfile.TemporaryDirectory() as directory:
     print("XDG config, flag precedence and invalid layout recovery passed")
 
     config.unlink()
+    # The committed context fixture is itself too large to project in history.
+    with viewer(root, "show", "HEAD") as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"Oversized patch" in frame and b"Inspect this patch in Git" in frame
+    file.write_text("stack base\n" * 10)
     # Local-only GitHub-style pull ref, with a known base and two commits.
     git("add", "story.txt")
     git("commit", "-qm", "base for stack")
@@ -265,7 +271,8 @@ with tempfile.TemporaryDirectory() as directory:
         frame = read_until(fd, b"q quit")
         assert b"STACK_ONE" in frame and b"1/2" in frame
         os.write(fd, b">")
-        read_until(fd, b"STACK_TWO")
+        # The terminal may reuse the unchanged STACK_ prefix.
+        assert b"TWO" in read_until(fd, b"2/2")
         os.write(fd, b"<")
         read_until(fd, b"1/2")
     git("remote", "add", "origin", str(root))
@@ -506,3 +513,50 @@ with tempfile.TemporaryDirectory() as directory:
         report = read_until(fd, b"Esc close")
         assert b"Scope  403 files  +402 -402  1 renamed" in report, report
     print("Large inventories retain exact moves and unmatched paths")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    huge = root / "a.txt"
+    dense = root / "b.txt"
+    small = root / "c.txt"
+    for path in (huge, dense, small):
+        path.write_text("base\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    huge.write_text("RESTORED_PATCH\n")
+    dense.write_text("SECOND_PATCH\n")
+    small.write_text("SEARCH_TARGET\n")
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"v")
+        read_until(fd, b"Viewed")
+    huge.write_bytes(b"SECRET_PREFIX" + b"x" * (8 * 1024 * 1024))
+    dense.write_text("x\n" * 100001)
+    with viewer(root) as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"Oversized patch" in frame and b"SECRET_PREFIX" not in frame, frame[-500:]
+        os.write(fd, b"v")
+        read_until(fd, b"Cannot mark an oversized patch")
+        os.write(fd, b"i")
+        read_until(fd, b"Notes unavailable")
+        os.write(fd, b"F")
+        read_until(fd, b"2 oversized")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"Oversized patch")
+        os.write(fd, b"/SEARCH_TARGET\r")
+        read_until(fd, b"skipped oversized patches")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"q quit")
+        os.write(fd, b"\x0b")
+        read_until(fd, b"Oversized patch")
+        dense.write_text("RECOVERED_SOURCE\n")
+        os.write(fd, b"r")
+        read_until(fd, b"RECOVERED_SOURCE")
+        os.write(fd, b"\x0b")
+        read_until(fd, b"Oversized patch")
+        huge.write_text("RESTORED_PATCH\n")
+        os.write(fd, b"r")
+        read_until(fd, b"1/3 viewed")
+    print("Oversized byte and line limits, search, final check and mark recovery passed")

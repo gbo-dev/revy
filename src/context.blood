@@ -84,16 +84,12 @@ priv fn change_context(mut s: Review, mut io: Console, key: u32) needs { std.sys
         if collapse { return }
         if s.hunks == 0 || s.identity.is_empty() { s.notice = "No text context available"; return }
         let patch = patch_for(s.files[s.file], s.comparison, mut io, true) catch {
+            std.sys.IoError { path: "patch limit", .. } => { s.notice = "Context exceeds 8 MiB or 100000 lines"; return },
             std.sys.IoError { path: "rename changed", .. } => { s.notice = "Rename changed. Press r to refresh"; return },
-            std.sys.IoError { .. } => { s.notice = "Cannot read context (8 MiB limit)"; return },
+            std.sys.IoError { .. } => { s.notice = "Cannot read context"; return },
             std.sys.Nonzero { .. } => { s.notice = "Git failed to load context"; return }
         }
         if identity(patch) != s.identity { s.notice = "File changed. Press r to refresh"; return }
-        let count: u64 = 0
-        for i in 0..patch.len() {
-            if patch.byte(i) == 10 { count += 1 }
-            if count > 100000 { s.notice = "Context exceeds 100000 lines"; return }
-        }
         let .Some(ctx) = combine(s.rows, project(patch)) else { s.notice = "Context mismatch. Press r to refresh"; return }
         s.context = move ctx
         let n: u64 = 0

@@ -1,7 +1,7 @@
 namespace revy
 
 @derive(Copy, Eq, Hash)
-priv enum Mark { Unread, Pending, Viewed, Changed, Partial }
+priv enum Mark { Unread, Pending, Viewed, Changed, Partial, Oversized }
 
 // Local cache identity only. No secret material or repository content is stored.
 priv fn fingerprint(value: str) -> str {
@@ -62,6 +62,7 @@ priv fn set_shown_mark(mut s: Review, mark: Mark) {
 priv fn toggle_viewed(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError } {
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
     let path = "${s.dir}/${fingerprint(s.files[s.file].path)}"
+    if shown_mark(s) == .Oversized { s.notice = "Cannot mark an oversized patch"; return }
     if shown_mark(s) == .Viewed {
         std.sys.Fs.remove(path)?
         set_shown_mark(mut s, .Unread)
@@ -135,7 +136,7 @@ priv fn outstanding(s: Review) -> u64 {
         let i = (s.file + d) % s.files.len()
         let mark = s.files[i].mark
         if mark == .Changed { return i }
-        if candidate == std.u64.MAX && (mark == .Unread || mark == .Partial) { candidate = i }
+        if candidate == std.u64.MAX && (mark == .Unread || mark == .Partial || mark == .Oversized) { candidate = i }
     }
     candidate
 }

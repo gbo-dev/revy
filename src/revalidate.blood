@@ -42,7 +42,7 @@ priv fn read_alone(file: File) -> bool {
 priv fn read_batch(s: Review, indices: Vec<u64>, mut io: Console, inspect: bool = false) -> Option<Vec<Proof>> needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let first = s.files[indices[0]]
     if read_alone(first) {
-        let patch = patch_for(first, s.comparison, mut io, false, true)?
+        let patch = patch_for(first, s.comparison, mut io)?
         return .Some([proof(patch, inspect)])
     }
     let cmd = std.sys.command(io.git)
@@ -110,8 +110,9 @@ priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, s
                 if indices.len() > 1 {
                     s.search.batch_size = indices.len() / 2
                     s.search.distance = start
-                } else { s.notice = "Patch exceeds 8 MiB. Open individually" }
-                return
+                    return
+                }
+                s.files[indices[0]].mark = .Oversized
             },
             std.sys.IoError { .. } => { s.notice = "Cannot check saved marks"; return },
             std.sys.Nonzero { .. } => { s.notice = "Git failed to check saved marks"; return },

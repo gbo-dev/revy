@@ -92,7 +92,7 @@ Revy uses Git’s 50% similarity threshold and limits the exhaustive matching st
 
 Start with Git’s hunks. Press Enter to reveal up to ten more lines on either side of the current hunk, repeating as needed. Press `a` for the whole file. Press `a` again or Esc to collapse. The target source line stays visible even when it would otherwise be hidden. Revy keeps its screen position where space allows. `J` and `K` jump to the first source row of each original hunk, even with full context. When Git supplies a function or section name, the pane title shows it for the current hunk. Gaps show the next section beside the unchanged line count. The raw `@@` ranges stay hidden.
 
-The first expansion reads a full patch through Git and checks both object IDs against the displayed patch. If they differ, press `r` to refresh. Expansion leaves viewed marks tied to the original patch. Further expansions use the same snapshot until collapse, refresh or a file switch. Extra context is limited to 8 MiB and 100,000 patch lines. Binary and mode-only changes have no text to expand.
+The first expansion reads a full patch through Git and checks both object IDs against the displayed patch. If they differ, press `r` to refresh. Expansion leaves viewed marks tied to the original patch. Further expansions use the same snapshot until collapse, refresh or a file switch. If expansion exceeds the [patch limits](#oversized-patches), the current view stays open. Binary and mode-only changes have no text to expand.
 
 ## Layout
 
@@ -140,6 +140,14 @@ Type `/` and a literal, case-sensitive query. Matches on screen light up as you 
 
 Press `f` or Ctrl+p and type part of a path. Letters must appear in order. For example, `rvw` matches `src/review.go`. The picker ignores ASCII case and favors filename matches, consecutive letters and word starts. Move with Ctrl+n / Ctrl+p or the arrow keys. Enter opens the selection and Esc returns to the diff.
 
+## Oversized patches
+
+Revy accepts up to 8 MiB and 100,000 lines of Git patch output per read, including headers. A small edit in a large file can still fit. If a patch exceeds either limit, the tree shows a red `!` and the pane shows **Oversized patch**. Revy discards the partial output. Search reports skipped patches and continues. The final check counts them as unverified.
+
+Press `e` to inspect a regular working file in your editor. For a tracked path, you can inspect the complete change in Git’s pager with `git --literal-pathspecs diff --no-ext-diff --no-textconv HEAD -- path/to/file`. For historical reviews replace `HEAD` with the two commit IDs from the comparison.
+
+You can still navigate to other files. Revy blocks marks and notes on an oversized patch and preserves earlier saved progress. Press `r` to retry after the patch shrinks. Only an exact match restores a saved mark.
+
 ## Local notes
 
 Press `i` to annotate the same row that scrolling, search or a hunk jump targets. Enter saves and Esc cancels. Clear the text and press Enter to delete. Press `I` to browse the current file’s notes, move with j/k and press Enter to jump. Expand full context if the target is outside the visible patch.
@@ -160,7 +168,7 @@ The footer counts only verified whole files. Space and `O` prioritize known chan
 
 After another editing pass, press `r` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `O` to visit unreviewed changes. New paths start unread. A path that left the comparison no longer contributes to the count.
 
-Revy checks up to 32 tracked paths per Git read. It retries smaller groups above 8 MiB and checks renames and untracked files individually. Open an oversized individual patch directly. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `r` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup loads only the active patch. Both `r` and its alias `R` load that patch first and then verify saved marks in interruptible batches.
+Revy checks up to 32 tracked paths per Git read. It retries smaller groups above either patch limit and checks renames and untracked files individually. A single oversized patch stays unverified and checking continues with the remaining files. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `r` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup loads only the active patch. Both `r` and its alias `R` load that patch first and then verify saved marks in interruptible batches.
 
 Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
 
@@ -182,7 +190,7 @@ The prototype holds the completed round and the next round in memory. Each set r
 
 Press `F` before finishing. The report shows the comparison, UTC completion time and counts of viewed, changed, partially viewed, unread and unverified files. Scroll with `j/k`. Press Esc to interrupt the check or close the report. The displayed patch, saved marks and notes stay unchanged. Use `r` to refresh and revalidate the review, then `O` to visit unreviewed files.
 
-The check lists the current comparison and reads every patch, including files without marks. It flags new and removed paths, differences from the open patch, moved references and changes detected during the check. It distinguishes binary, mode-only and empty files from failed reads, incomplete hunks and patches larger than the 8 MiB check limit. Limited previews remain visible even if marked viewed.
+The check lists the current comparison and reads every patch, including files without marks. It flags new and removed paths, differences from the open patch, moved references and changes detected during the check. It distinguishes binary, mode-only and empty files from failed reads, incomplete hunks and oversized patches. Binary and mode-only changes remain listed even if marked viewed.
 
 Working-tree checks resolve the base at check time and compare it with the last refresh. Historical checks use the pinned commits and check whether local names still resolve to them. Stack checks cover the selected commit and compare the local first-parent list. PR checks use the local base and cached pull ref without contacting the remote. Reopen a stack or PR to update its snapshot.
 

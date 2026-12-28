@@ -185,6 +185,7 @@ priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: 
                 .Partial => put(mut g, x, y, 1, "◐", plain(6)),
                 .Viewed => put(mut g, x, y, 1, "✓", plain(2)),
                 .Pending => put(mut g, x, y, 1, "·", plain(8)),
+                .Oversized => put(mut g, x, y, 1, "!", plain(1)),
                 .Changed => put(mut g, x, y, 1, "!", plain(3)),
                 .Unread => {}
             }

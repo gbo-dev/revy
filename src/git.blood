@@ -14,20 +14,26 @@ priv fn start_git(cmd: std.sys.Command, input: bool = false) -> std.sys.IoChild 
 // A continuously writing child must yield to the keyboard as well as a silent one.
 priv fn collect(mut child: std.sys.IoChild, mut io: Console, bounded: bool) -> std.sys.Output needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError } {
     let out = std.bytes.Bytes.new()
+    let lines: u64 = 0
     let stdout_done = false
     let start = io.host.now()
     let check = start + GIT_SLICE
     let shown = false
     loop {
         if !stdout_done {
+            let before = out.len()
             stdout_done = (child.read_stdout_within(mut out, GIT_SLICE) catch {
                 std.sys.IoError { kind: .TimedOut, .. } => 1,
                 _ => ?
             }) == 0
+            if bounded && out.len() > before {
+                if out.len() > PATCH_BYTES || !accept_chunk(mut lines, out.view_range(before, out.len())) {
+                    fail std.sys.io_of(std.os.EFBIG, "patch limit")
+                }
+            }
         } else if child.wait_within(GIT_SLICE)? is .Some(status) {
             return std.sys.Output { status, stdout: out.into_str_lossy(), stderr: "" }
         }
-        if bounded && out.len() > 8388608 { fail std.sys.io_of(std.os.EFBIG, "patch limit") }
         let now = io.host.now()
         // Slow discovery earns a cancellable progress frame. Fast clean
         // launches never enter raw mode or read from the shell's input.
@@ -37,6 +43,16 @@ priv fn collect(mut child: std.sys.IoChild, mut io: Console, bounded: bool) -> s
             if interrupted(mut io) { fail std.sys.io_of(std.os.EINTR, "git") }
         }
     }
+}
+
+priv const PATCH_BYTES: u64 = 8 * 1024 * 1024
+priv const PATCH_LINES: u64 = 100000
+
+// Count complete lines once per chunk. Any byte after the last allowed
+// newline starts another line, even when the child never closes stdout.
+priv fn accept_chunk(mut lines: u64, bytes: [u8]) -> bool {
+    lines += std.bytes.count_byte(bytes, 10)
+    lines < PATCH_LINES || (lines == PATCH_LINES && bytes[bytes.len()-1] == 10)
 }
 
 priv const GIT_SLICE: u64 = 16_000_000
@@ -50,6 +66,8 @@ priv fn finish_git(move child: std.sys.IoChild, mut io: Console, fresh: bool, bo
     if status != (std.sys.Exit.Code { code: 0 }) && !(fresh && status == (std.sys.Exit.Code { code: 1 })) {
         fail std.sys.Nonzero { output: move result }
     }
+    // Lossy UTF-8 conversion can expand the raw byte count.
+    if bounded && result.stdout.len() > PATCH_BYTES { fail std.sys.io_of(std.os.EFBIG, "patch limit") }
     result.stdout
 }
 
@@ -92,7 +110,7 @@ priv fn add_files(mut files: Vec<File>, names: str, fresh: bool) {
     }
 }
 
-priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bool = false, bounded: bool = false) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bool = false) -> str needs { std.sys.Process, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let renamed = !f.previous.is_empty()
     let args = diff_args(comparison, renamed)
     if renamed {
@@ -112,7 +130,7 @@ priv fn patch_for(f: File, comparison: Comparison, mut io: Console, expanded: bo
     args.push(f.path.clone())
     let cmd = std.sys.command(io.git)
     cmd.args = move args
-    let data = finish_git(start_git(cmd)?, mut io, f.fresh, expanded || bounded)?
+    let data = finish_git(start_git(cmd)?, mut io, f.fresh, true)?
     if !renamed { return data }
     let .Some(patch) = rename_patch(f, data) else { fail std.sys.io_of(std.os.EINVAL, "rename changed") }
     patch
@@ -175,4 +193,15 @@ test "pure moves bind marks to content and reject stale or ambiguous pairs" {
     assert rename_patch(file, ":a R100\x00z\x00b\x00\x00$body").is_none()
     assert rename_patch(file, ":a D\x00a\x00:b A\x00b\x00\x00$body").is_none()
     assert rename_patch(file, ":a$paths$body$body").is_none()
+}
+
+test "patch limits count split lines and a final line without a newline" {
+    let lines = PATCH_LINES-1
+    assert accept_chunk(mut lines, "partial")
+    assert accept_chunk(mut lines, " line\n")
+    assert !accept_chunk(mut lines, "x")
+    lines = PATCH_LINES-1
+    assert !accept_chunk(mut lines, "x\ny")
+    lines = PATCH_LINES-1
+    assert !accept_chunk(mut lines, "x\ny\n")
 }

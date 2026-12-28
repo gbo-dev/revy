@@ -60,7 +60,6 @@ PR snapshots currently support GitHub-style pull refs on origin and local notes.
 
 Preserve the [local review pipeline](adr/local-review.md). Keep literal Git paths, disabled external diff and text conversion, escaped terminal controls, explicit editor handoff, atomic viewed marks and recovery to the last usable review. Keep source text out of persisted progress fingerprints.
 
-- Bound ordinary patch reads as well as expanded context. Give oversized files an explicit state and a way to inspect them safely. Avoid silently dropping content.
 - Extend benchmarks to large file counts, oversized generated files, sustained agent edits and repeated review cycles. Measure revalidation CPU and memory separately from startup. Retain the existing startup, scrolling, CPU, memory, executable size, allocation and idle gates.
 - Test source coordinates across wrapping, context, unified layouts, search, notes and editor handoff. Keep the same source model across renderers.
 

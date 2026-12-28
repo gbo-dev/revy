@@ -41,8 +41,9 @@ with tempfile.TemporaryDirectory() as directory:
 if test -s "$GATE"; then
     case "$(cat "$GATE")" in
         noise) head -c 4194304 /dev/zero >&2; exec "$REAL_GIT" "$@" ;;
+        dense) echo "$$" >> "$IDS"; yes x | head -n 100001; exec sleep 12 ;;
         stream) echo "$$" >> "$IDS"; exec yes NOISY_HELPER >&2 ;;
-        mixed) echo "$$" >> "$IDS"; while true; do echo row; echo warning >&2; done ;;
+        mixed) echo "$$" >> "$IDS"; while true; do printf x; echo warning >&2; done ;;
         *) exit 2 ;;
     esac
 fi
@@ -92,6 +93,15 @@ exec "$REAL_GIT" "$@"
             os.write(master, b"\x1b")
             read_until(master, b"Git cancelled")
             gone(int(ids.read_text()))
+        # Do not wait for EOF once the patch has crossed the line limit.
+        ids.write_text("")
+        gate.write_text("dense")
+        os.write(master, b"\x0a")
+        read_until(master, b"Oversized patch")
+        gone(int(ids.read_text()))
+        gate.unlink()
+        os.write(master, b"\x0b")
+        read_until(master, b"FIRST_SOURCE")
         gate.write_text("fail")
         os.write(master, b"s")
         read_until(master, b"Enter files")

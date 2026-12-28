@@ -152,7 +152,20 @@ priv fn project(patch: str) -> Vec<Row> {
 }
 
 priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let patch = patch_for(s.files[s.file], s.comparison, mut io)?
+    let patch = patch_for(s.files[s.file], s.comparison, mut io) catch {
+        std.sys.IoError { path: "patch limit", .. } => {
+            let hint = if s.comparison.worktree && s.files[s.file].status != "D" {
+                "e open working file   r retry"
+            } else { "Inspect this patch in Git" }
+            display_patch(mut s, "", [
+                Row { marker: true, left: "Oversized patch" },
+                Row { marker: true, left: "Limit: 8 MiB or 100000 lines" },
+                Row { marker: true, left: hint }
+            ], true)
+            return
+        },
+        _ => ?
+    }
     display_patch(mut s, patch, project(patch))
 }
 
@@ -177,7 +190,7 @@ priv fn hunk_sections(patch: str) -> Vec<str> {
     labels
 }
 
-priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { std.sys.Fs } {
+priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>, oversized: bool = false) needs { std.sys.Fs } {
     // A vanished path occupies the last slot only while its patch is open.
     if s.update == .Gone && s.file + 1 < s.files.len() {
         let n = s.files.len() - 1
@@ -192,8 +205,14 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>) needs { st
     s.context = Context {}
     s.identity = identity(patch)
     s.sections = hunk_sections(patch)
-    s.patch_id = fingerprint(patch)
     s.progress = ""
+    if oversized {
+        s.patch_id = ""
+        s.files[s.file].mark = .Oversized
+        set_rows(mut s, move rows)
+        return
+    }
+    s.patch_id = fingerprint(patch)
     let mark = read_mark(s.dir, f, s.patch_id, mut s.progress) catch {
         std.sys.IoError { .. } => { s.notice = "Cannot read viewed state"; Mark.Unread },
         std.Malformed { .. } => { s.notice = "Invalid viewed state"; Mark.Unread }

@@ -169,7 +169,7 @@ priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height:
         let selected = scope.browsing && i == scope.item
         let style = if selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
         if selected { put(mut g, x, y, 1, "›", plain(6)) }
-        let mark = match f.mark { .Viewed => "✓", .Partial => "◐", .Pending => "·", .Changed => "!", .Unread => " " }
+        let mark = match f.mark { .Viewed => "✓", .Partial => "◐", .Pending => "·", .Changed | .Oversized => "!", .Unread => " " }
         put(mut g, x+1, y, 1, mark, plain(6))
         put(mut g, x+3, y, 1, f.status, plain(if f.status == "A" { 2 } else if f.status == "D" { 1 } else { 3 }))
         let stat = if f.binary { "binary" } else if f.lines.partial { "~" } else { scope_lines(f.lines) }

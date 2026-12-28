@@ -23,6 +23,7 @@ priv struct Search {
     scan: Scan = .Text
     batch_size: u64 = 32
     back: bool = false
+    skipped_large: bool = false
 }
 
 priv fn needle(search: Search) -> view str {
@@ -88,6 +89,7 @@ priv fn find_row(rows: Vec<Row>, query: str, back: bool, skip: u64) -> Option<u6
 
 priv fn seek(mut s: Review, back: bool, initial: bool = false) {
     if s.search.query.is_empty() { s.notice = "Use / to search"; return }
+    s.search.skipped_large = shown_mark(s) == .Oversized
     s.search.scan = .Text
     s.search.back = back
     let skip = if initial { s.top } else if back { s.rows.len() - s.cursor } else { s.cursor + 1 }
@@ -103,11 +105,18 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
     if d == s.files.len() {
         if find_row(s.rows, s.search.query, back, 0) is .Some(i) { s.cursor = i; s.notice = "Search wrapped" }
         else { s.notice = "No matching rows" }
+        if s.search.skipped_large { s.notice.push(" (skipped oversized patches)") }
         return
     }
     let file = (s.file + (if back { s.files.len() - d } else { d })) % s.files.len()
     if s.round && s.files[file].mark == .Viewed { s.search.distance = d+1; return }
     let patch = patch_for(s.files[file], s.comparison, mut io) catch {
+        std.sys.IoError { path: "patch limit", .. } => {
+            s.files[file].mark = .Oversized
+            s.search.skipped_large = true
+            s.search.distance = d+1
+            return
+        },
         std.sys.IoError { .. } => { s.notice = "Search stopped at unreadable file"; return },
         std.sys.Nonzero { .. } => { s.notice = "Git search failed"; return }
     }
@@ -125,6 +134,7 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
             enter_since(mut s, delta)
         }
         s.cursor = i
+        if s.search.skipped_large { s.notice = "Search skipped oversized patches" }
     } else { s.search.distance = d + 1 }
 }
 
