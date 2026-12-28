@@ -188,7 +188,7 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
-When several hunks are visible, the header shows the active hunk number. A gutter line marks its extent in split view. Unified view emphasizes the active change signs. Use `J/K` to move between hunks and `m` to toggle the active hunk and advance. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
+When several hunks are visible, the header shows the active hunk number. A violet bar to the left of the line numbers marks the active hunk in both split and unified views. It follows the light or dark theme. Use `J/K` to move between hunks and `m` to toggle the active hunk and advance. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
 
 Hunk marks persist across restarts without a time limit. They belong to the exact file patch. A new patch invalidates partial and complete progress for that file. Other files retain their marks.
 

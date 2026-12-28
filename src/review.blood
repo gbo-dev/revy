@@ -222,6 +222,11 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>, oversized:
     if mark == .Partial && s.progress.len() != s.hunks { s.progress = ""; s.files[s.file].mark = .Changed }
 }
 
+// Reuse existing padding for the hunk bar when the numbers fit.
+priv fn gutter_width(last: u64, hunks: u64) -> u64 {
+    std.num.max(3, "$last".len() + (if hunks > 1 { 1 } else { 0 }))
+}
+
 priv fn set_rows(mut s: Review, move rows: Vec<Row>) {
     s.rows = move rows
     s.tokens = highlight(s.files[s.file].path, mut s.rows)
@@ -236,7 +241,7 @@ priv fn set_rows(mut s: Review, move rows: Vec<Row>) {
         if row.right.starts_with("+") { s.added += 1 }
         last = std.num.max(last, std.num.max(row.old_line, row.new_line))
     }
-    s.gutter = std.num.max(3, "$last".len())
+    s.gutter = gutter_width(last, s.hunks)
     s.wrap = Wrap {}
     s.horizontal = 0
     s.top = 0

@@ -70,7 +70,7 @@ priv fn reframe(mut s: Review, cursor: u64, collapse: bool) {
     }
     s.wrap = Wrap {}
     s.rows = move rows
-    s.gutter = std.num.max(3, "$last".len())
+    s.gutter = gutter_width(last, s.hunks)
     s.top = if s.cursor > offset { s.cursor - offset } else { 0 }
     s.tokens = highlight(s.files[s.file].path, mut s.rows)
     if collapse { s.context = Context {} }
