@@ -4,6 +4,7 @@ Revy reads `$XDG_CONFIG_HOME/revy/config` once at startup. When the base is unse
 
 ```ini
 file_width = auto
+hunk_bar_width = 1/4
 old_percent = 50
 compact_folders = true
 wrap = false
@@ -13,6 +14,7 @@ borders = false
 ```
 
 - `file_width` accepts `auto` or a fixed number of columns starting at 16. Auto fits the longest tree entry including indentation, with a minimum of 16 columns and a cap of 22% of the terminal or 36 columns, whichever is smaller. Folding directories keeps the width stable. Fixed widths are capped at half the terminal. The tree hides below 100 columns. Auto also hides it when the split would leave fewer than 40 source columns per side. A fixed width keeps the tree visible from 100 columns.
+- `hunk_bar_width` sets the active hunk indicator to `1/8` (▏), `1/4` (▎, default) or `1/2` (▌) of a terminal cell. Line numbers and code stay in place.
 - `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest. A non-default split takes precedence over the 40-column target when at least 88 columns remain for the diff.
 - `compact_folders` displays chains of single-child directories as one expandable row.
 - `wrap` enables soft wrapping. Use `--wrap` at launch or press `w` to toggle wrapping during review.

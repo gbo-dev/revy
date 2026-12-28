@@ -6,6 +6,7 @@ priv enum Palette { GorgeousBox, Revy, Terminal }
 @derive(Copy)
 priv struct Layout {
     file_width: u64 = 0
+    bar_eighths: u8 = 2
     old_percent: u64 = 50
     borders: bool = false
     light: bool = false
@@ -34,6 +35,13 @@ priv fn settings(text: str) -> Option<Layout> {
             let n = std.num.parse_u64(value) ?? 0
             if n < 16 { return .None }
             layout.file_width = n
+        } else if key == "hunk_bar_width" {
+            layout.bar_eighths = match value {
+                "1/8" => 1,
+                "1/4" => 2,
+                "1/2" => 4,
+                _ => { return .None }
+            }
         } else if key == "old_percent" {
             let n = std.num.parse_u64(value) ?? 0
             if n < 20 || n > 80 { return .None }
