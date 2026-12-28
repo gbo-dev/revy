@@ -1,0 +1,130 @@
+namespace revy
+
+// Git processes can overlap, but the event loop consumes one result at a time.
+// Keep the original target through cancellation so even a simulated late
+// success must pass the same input check as a normal completion.
+@derive(Copy, Eq, Hash)
+priv enum ReadWork { Idle, Search, Refresh }
+
+@derive(Copy, Eq, Hash)
+priv struct ReadState {
+    file: u64 = 0
+    revision: bool = false
+    work: ReadWork = .Idle
+    cancelled: bool = false
+    target: u64 = 0
+    version: bool = false
+    broken: bool = false
+}
+
+@derive(Copy, Eq, Hash)
+priv enum ReadEvent { Search, Refresh, Escape, Interrupt, Type, Select, Revise, Finish, Fail }
+
+@derive(Copy)
+priv struct ReadModel {}
+
+priv fn result_patch(file: u64, revision: bool) -> str {
+    let name = if revision { "next" } else { "base" }
+    "@@ -1 +1 @@\n-old\n+hit $file $name\n"
+}
+
+priv fn read_fixture(file: u64, revision: bool) -> Review needs { std.sys.Fs } {
+    let r = fixture_review(.AB, revision)
+    r.file = file
+    r.comparison.rev = if revision { "next" } else { "base" }
+    r.search.query = "hit"
+    let patch = result_patch(file, revision)
+    display_patch(mut r, patch, project(patch))
+    r
+}
+
+priv fn read_step(s: ReadState, event: ReadEvent) -> ReadState needs { std.sys.Fs } {
+    let next = s
+    if event == .Search || event == .Refresh {
+        next.work = if event == .Search { .Search } else { .Refresh }
+        next.target = if event == .Search { 1-s.file } else { s.file }
+        next.version = if event == .Search { s.revision } else { !s.revision }
+        return next
+    }
+    let searching = s.work == .Search
+    let at: u64 = 0
+    if event == .Escape || event == .Interrupt || event == .Type {
+        let key = if event == .Escape { Key { code: terminal.KEY_ESCAPE, mods: 0, motion: terminal.KEY_ESCAPE } }
+            else if event == .Interrupt { Key { code: 'c', mods: terminal.MOD_CTRL, motion: 0 } }
+            else { Key { code: '/', mods: 0, motion: '/' } }
+        let input = read_input([key], mut at, searching, s.cancelled)
+        let expected = if event != .Type { ReadInput.Cancel } else if searching { ReadInput.Yield } else { ReadInput.Continue }
+        next.broken = input != expected || at != (if event == .Type { 0 } else { 1 })
+        next.cancelled = input != .Continue
+        return next
+    }
+    // A newer command can change the selection or comparison after a stop.
+    // Keep the old response around to stress the cancellation boundary.
+    if event == .Select { next.file = 1-s.file; return next }
+    if event == .Revise { next.revision = !s.revision; return next }
+
+    let r = read_fixture(s.file, s.revision)
+    let input = read_input([], mut at, searching, s.cancelled)
+    if event == .Finish && input == .Continue {
+        if searching {
+            publish_scan(mut r, s.target, 1, result_patch(s.target, s.version), "")
+        } else {
+            publish_refresh(mut r, .Some(read_fixture(s.target, s.version)))
+        }
+    }
+    // Oracle depends only on the command, never the candidate's contents.
+    let accepted = event == .Finish && !s.cancelled
+    let file = if accepted && searching { 1-s.file } else { s.file }
+    let revision = if accepted && !searching { !s.revision } else { s.revision }
+    let oracle = read_fixture(file, revision)
+    let broken = r.file != file || r.comparison.rev != oracle.comparison.rev ||
+        r.patch_id != oracle.patch_id || r.rows.len() != 1 || r.rows[0].right != oracle.rows[0].right ||
+        r.search.query != "hit" || on_hit(r) != (accepted && searching)
+    ReadState { file, revision, broken }
+}
+
+impl verify.Model<ReadState, ReadEvent> for ReadModel {
+    fn init(_m: Self, mut out: Vec<ReadState>) { out.push(ReadState {}) }
+    fn actions(_m: Self, s: ReadState, mut out: Vec<ReadEvent>) {
+        if s.work == .Idle {
+            out.push(.Search)
+            out.push(.Refresh)
+            return
+        }
+        out.push(.Finish)
+        out.push(.Fail)
+        if s.cancelled {
+            out.push(.Select)
+            out.push(.Revise)
+        } else {
+            out.push(.Escape)
+            out.push(.Interrupt)
+            out.push(.Type)
+        }
+    }
+    fn step(_m: Self, s: ReadState, event: ReadEvent) -> Option<ReadState> {
+        provide { std.sys.MemFs } { .Some(read_step(s, event)) }
+    }
+    fn check(_m: Self, s: ReadState, mut broken: Vec<verify.FailureId>) {
+        if s.broken { broken.push(verify.FailureId.invariant("cancel", .Custom("wrong input disposition or stale result"))) }
+    }
+}
+
+impl verify.Named<ReadEvent> for ReadModel {
+    fn action_name(_m: Self, event: ReadEvent) -> str {
+        match event {
+            .Search => "search", .Refresh => "refresh", .Escape => "Esc", .Interrupt => "Ctrl+C",
+            .Type => "new command", .Select => "switch file", .Revise => "change comparison",
+            .Finish => "Git success", .Fail => "Git failure"
+        }
+    }
+}
+
+test "cancelled Git and search results preserve the newer selection and comparison" {
+    let spec = verify.spec<ReadModel, ReadState, ReadEvent>(ReadModel {})
+    let result = spec.try_explore(.{ name: "cancel" })
+    result.verdict.assert_proved()
+    // Four idle selections, eight active reads and 32 stopped reads.
+    assert result.space.states_len() == 44
+    assert result.space.generated_edges() == 176
+}

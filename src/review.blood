@@ -158,12 +158,13 @@ priv fn project(patch: str) -> Vec<Row> {
     rows
 }
 
-priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
-    let patch = patch_for(s.files[s.file], s.comparison, mut io) catch {
+priv fn load(mut s: Review, file: u64, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let patch = patch_for(s.files[file], s.comparison, mut io) catch {
         std.sys.IoError { path: "patch limit", .. } => {
-            let hint = if s.comparison.worktree && s.files[s.file].status != "D" {
+            let hint = if s.comparison.worktree && s.files[file].status != "D" {
                 "e open working file   r retry"
             } else { "Inspect this patch in Git" }
+            s.file = file
             display_patch(mut s, "", [
                 Row { marker: true, left: "Oversized patch" },
                 Row { marker: true, left: "Limit: 8 MiB or 100000 lines" },
@@ -173,7 +174,24 @@ priv fn load(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs
         },
         _ => ?
     }
+    // A round switch needs a second Git read. Keep the current projection
+    // intact until both reads finish, including when Esc stops the second.
+    let delta = ""
+    if s.round {
+        let id = fingerprint(patch)
+        let bits = ""
+        let mark = read_mark(s.dir, s.files[file], id, mut bits) catch {
+            std.sys.IoError { .. } => Mark.Unread,
+            std.Malformed { .. } => Mark.Unread
+        }
+        if mark == .Changed {
+            delta = round_patch(mut s, file, id, identity(patch), mut io)
+            if io.cancelled || io.quit { return }
+        }
+    }
+    s.file = file
     display_patch(mut s, patch, project(patch))
+    if !delta.is_empty() && shown_mark(s) == .Changed { enter_since(mut s, delta) }
 }
 
 // Keep labels from the original patch even when expanded context merges hunks.

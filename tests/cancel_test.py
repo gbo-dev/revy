@@ -40,6 +40,14 @@ with tempfile.TemporaryDirectory() as directory:
     wrapper.write_text("""#!/bin/sh
 if test -s "$GATE"; then
     case "$(cat "$GATE")" in
+        round)
+            for arg do
+                if test "$arg" = -; then
+                    echo "$$" >> "$IDS"
+                    exec sleep 12
+                fi
+            done
+            exec "$REAL_GIT" "$@" ;;
         noise) head -c 4194304 /dev/zero >&2; exec "$REAL_GIT" "$@" ;;
         dense) echo "$$" >> "$IDS"; yes x | head -n 100001; exec sleep 12 ;;
         stream) echo "$$" >> "$IDS"; exec yes NOISY_HELPER >&2 ;;
@@ -79,6 +87,25 @@ exec "$REAL_GIT" "$@"
             read_until(master, b"Enter open")
             os.write(master, b"\x1b")
             read_until(master, b"FIRST_SOURCE")
+        # A new command supersedes a cross-file search. Its q is literal
+        # prompt input, and v must still apply to the original file.
+        ids.write_text("")
+        gate.touch()
+        os.write(master, b"/TARGET\r")
+        read_until(master, b"Reading Git")
+        os.write(master, b"/quiet")
+        read_until(master, b"/quiet")
+        for pid in ids.read_text().split():
+            gone(int(pid))
+        gate.unlink()
+        os.write(master, b"\x1b")
+        read_until(master, b"Esc clear")
+        os.write(master, b"\x1b")
+        read_until(master, b"q quit")
+        os.write(master, b"v")
+        read_until(master, b"Viewed  1")
+        os.write(master, b"v")
+        read_until(master, b"Unread  0")
         # Keep stdout open while filling stderr far beyond a pipe buffer.
         gate.write_text("noise")
         os.write(master, b"\x0a")
@@ -116,6 +143,31 @@ exec "$REAL_GIT" "$@"
         gate.unlink()
         os.write(master, b"\x0a")
         read_until(master, b"OTHER_")
+        # Aborting the second read of a round switch must preserve the
+        # previous file and its since-viewed projection.
+        os.write(master, b"  ")
+        read_until(master, b"All files viewed")
+        (root / "a.txt").write_text("REVISED_ALPHA\n")
+        (root / "b.txt").write_text("REVISED_BETA\n")
+        os.write(master, b"r")
+        read_until(master, b"2 changed")
+        os.write(master, b"d")
+        read_until(master, b"d all changes")
+        ids.write_text("")
+        gate.write_text("round")
+        os.write(master, b"\x0a")
+        read_until(master, b"Reading Git")
+        os.write(master, b"\x03")
+        read_until(master, b"Git cancelled")
+        gone(int(ids.read_text()))
+        gate.unlink()
+        os.write(master, b"f")
+        read_until(master, b"Enter open")
+        os.write(master, b"\x1b")
+        held = read_until(master, b"d all changes", strip_styles=True)
+        assert b"FIRST_SOURCE" in held and b"REVISED_ALPHA" in held, held
+        os.write(master, b"\x0a")
+        read_until(master, b"BETA", strip_styles=True)
         gate.touch()
         os.write(master, b"r")
         read_until(master, b"Reading Git")

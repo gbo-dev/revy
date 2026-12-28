@@ -40,6 +40,7 @@ priv struct Console {
     at: u64 = 0
     quit: bool = false
     cancelled: bool = false
+    searching: bool = false
 }
 
 priv fn close_console(move io: Console) needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
@@ -190,22 +191,53 @@ priv fn show_busy(mut io: Console) needs { std.os.Libc, std.os.ExitCleanup, term
     if !present(mut io) { io.quit = true }
 }
 
-// Keep ordinary typeahead for the requested file. Drop it on cancellation so
-// buffered editor or viewed commands cannot act on the previous file instead.
-priv fn interrupted(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
-    if !io.quit { read_keys(mut io, io.host.now() + 1_000_000) }
-    for i in io.at..io.keys.len() {
-        let key = io.keys[i]
-        if key.motion == 'q' { io.quit = true }
-        if io.quit || key.code == terminal.KEY_ESCAPE || (key.mods == terminal.MOD_CTRL && key.code == 'c') {
-            io.at = i + 1
-            io.cancelled = true
-            return true
+// A foreground command owns its typeahead until it completes. A background
+// search yields to the first new key, leaving the whole command for dispatch.
+@derive(Copy, Eq)
+priv enum ReadInput { Continue, Yield, Cancel, Quit, Overflow }
+
+priv fn read_input(keys: Vec<Key>, mut at: u64, searching: bool, cancelled: bool) -> ReadInput {
+    if cancelled { return .Cancel }
+    for i in at..keys.len() {
+        let key = keys[i]
+        if key.motion == 'q' { return .Quit }
+        if key.code == terminal.KEY_ESCAPE || (key.mods == terminal.MOD_CTRL && key.code == 'c') {
+            at = i + 1
+            return .Cancel
         }
+        if searching { return .Yield }
     }
-    // Bound typeahead even if a key repeats indefinitely while Git is stuck.
-    io.cancelled = io.quit || io.keys.len() >= 4096
-    if io.cancelled { io.keys.clear(); io.at = 0 }
+    if keys.len() >= 4096 { .Overflow } else { .Continue }
+}
+
+test "foreground cancellation drops earlier typeahead while search yields the entire command" {
+    let keys: Vec<Key> = [
+        Key { code: 'v', motion: 'v', mods: 0 },
+        Key { code: terminal.KEY_ESCAPE, motion: terminal.KEY_ESCAPE, mods: 0 },
+        Key { code: 'r', motion: 'r', mods: 0 }
+    ]
+    let at: u64 = 0
+    assert read_input(keys, mut at, true, false) == .Yield && at == 0
+    assert read_input(keys, mut at, false, false) == .Cancel && at == 2
+    assert read_input(keys, mut at, false, true) == .Cancel && at == 2
+    assert read_input(keys, mut at, false, false) == .Continue && at == 2
+    keys.push(Key { code: 'q', motion: 'q', mods: 0 })
+    assert read_input(keys, mut at, false, false) == .Quit
+    keys.clear()
+    for _i in 0..4096 { keys.push(Key { code: 'j', motion: 'j', mods: 0 }) }
+    assert read_input(keys, mut at, false, false) == .Overflow
+}
+
+priv fn interrupted(mut io: Console, finishing: bool = false) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    if !io.cancelled && !io.quit {
+        read_keys(mut io, io.host.now() + (if finishing { 1 } else { 1_000_000 }))
+    }
+    // Resolve a possible Esc before accepting a result at the end of a read.
+    if finishing && io.screen.esc_due != 0 && !io.quit && !io.cancelled { read_keys(mut io, io.screen.esc_due) }
+    let input = read_input(io.keys, mut io.at, io.searching, io.cancelled)
+    if input == .Quit { io.quit = true }
+    if input == .Overflow { io.keys.clear(); io.at = 0 }
+    io.cancelled = io.quit || input != .Continue
     io.cancelled
 }
 
@@ -250,7 +282,11 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
     if io.at < io.keys.len() { io.screen.dirty = true }
     if io.at == io.keys.len() && s.search.distance > 0 && io.screen.esc_due == 0 {
         if s.search.scan != .Text { check_pending(mut s, mut io); io.last = Frame {} }
-        else { scan_next(mut s, mut io) }
+        else {
+            io.searching = true
+            scan_next(mut s, mut io)
+            io.searching = false
+        }
         if s.search.distance == 0 { io.last = Frame {} }
         return .Again
     }
@@ -516,12 +552,9 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
 }
 
 priv fn open_file(mut s: Review, file: u64, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
-    let before = s.file
-    s.file = file
-    load(mut s, mut io) catch {
-        std.sys.IoError { path: "rename changed", .. } => { s.file = before; s.notice = "Rename changed. Press r to refresh" },
-        std.sys.IoError { .. } => { s.file = before; s.notice = "Cannot open file" },
-        std.sys.Nonzero { .. } => { s.file = before; s.notice = "Git failed to load file" }
+    load(mut s, file, mut io) catch {
+        std.sys.IoError { path: "rename changed", .. } => { s.notice = "Rename changed. Press r to refresh" },
+        std.sys.IoError { .. } => { s.notice = "Cannot open file" },
+        std.sys.Nonzero { .. } => { s.notice = "Git failed to load file" }
     }
-    if s.file != before { show_round(mut s, mut io) }
 }

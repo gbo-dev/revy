@@ -127,7 +127,9 @@ A muted background and a single gutter dot mark the missing side of an addition 
 
 ## Cancelling Git
 
-Press Esc to stop a slow Git read or `q` to quit. Revy keeps the previous patch, selection and viewed marks. Cancelling the initial load exits a plain review. In watch mode, `r` or a new filesystem change retries the load. Watch refreshes wait while a prompt is open.
+Press Esc or Ctrl+C to stop a slow Git read, or `q` to quit. Typing a new command during a cross-file text search stops the scan and runs the command from the displayed file. Cancellation preserves the displayed patch, selection and viewed marks, including during either read of a ROUND file switch.
+
+Cancelling the initial load exits a plain review. In watch mode, `r` or a new filesystem change retries the load. Watch refreshes wait while a prompt is open.
 
 ## Reading during live edits
 

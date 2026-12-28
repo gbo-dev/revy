@@ -53,7 +53,6 @@ Extend the model only where a sequence can silently lose work or misrepresent re
 
 | When ready | Property to check |
 | --- | --- |
-| Cancellable Git reads and search | A late or cancelled result cannot replace a newer selection or comparison. |
 | Remote drafts | A changed revision or missing anchor cannot silently move a comment to another side or line. |
 
 Use generated patch examples for source coordinates and terminal escaping. Keep real Git, editor handoff and watcher behavior in terminal tests. Measure resource limits with the benchmark. These checks cover behavior outside the state models.

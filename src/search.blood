@@ -146,8 +146,12 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
         delta = round_patch(mut s, file, fingerprint(patch), identity(patch), mut io)
         if !s.notice.is_empty() || io.cancelled { return }
     }
+    publish_scan(mut s, file, d, patch, delta)
+}
+
+priv fn publish_scan(mut s: Review, file: u64, d: u64, patch: str, delta: str) needs { std.sys.Fs } {
     let rows = if delta.is_empty() { project(patch) } else { project(delta) }
-    if find_row(rows, s.search.query, back, 0) is .Some(i) {
+    if find_row(rows, s.search.query, s.search.back, 0) is .Some(i) {
         s.file = file
         if delta.is_empty() { display_patch(mut s, patch, move rows) }
         else {

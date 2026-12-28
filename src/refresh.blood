@@ -34,7 +34,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         let cmd = std.sys.command(io.git)
         cmd.args = ["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]
         let branch = start_git(cmd)?
-        load(mut next, mut io) catch {
+        load(mut next, next.file, mut io) catch {
             std.sys.IoError { kind, path } => { branch.abort(); fail std.sys.io(kind, path) },
             std.sys.Nonzero { output } => { branch.abort(); fail std.sys.Nonzero { output: move output } }
         }
@@ -45,7 +45,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         next.branch = terminal.sanitize_visible(lines[1])
     } else {
         if next.comparison.worktree { next.comparison.baseline = resolve_commit(next.comparison.rev, mut io)? }
-        load(mut next, mut io)?
+        load(mut next, next.file, mut io)?
     }
     next.tree = build_tree(next.files, s.tree, next.file, s.comparison.layout.compact_folders)
     if s.files.is_empty() || (next.files[next.file].path != s.files[s.file].path &&
