@@ -38,7 +38,14 @@ with tempfile.TemporaryDirectory() as directory:
     ids = home / "pids"
     wrapper = home / "git"
     wrapper.write_text("""#!/bin/sh
-if test -s "$GATE"; then exit 2; fi
+if test -s "$GATE"; then
+    case "$(cat "$GATE")" in
+        noise) head -c 4194304 /dev/zero >&2; exec "$REAL_GIT" "$@" ;;
+        stream) echo "$$" >> "$IDS"; exec yes NOISY_HELPER >&2 ;;
+        mixed) echo "$$" >> "$IDS"; while true; do echo row; echo warning >&2; done ;;
+        *) exit 2 ;;
+    esac
+fi
 if test -f "$GATE"; then
     sleep 12 &
     echo "$$ $!" >> "$IDS"
@@ -71,6 +78,20 @@ exec "$REAL_GIT" "$@"
             read_until(master, b"Enter open")
             os.write(master, b"\x1b")
             read_until(master, b"FIRST_SOURCE")
+        # Keep stdout open while filling stderr far beyond a pipe buffer.
+        gate.write_text("noise")
+        os.write(master, b"\x0a")
+        read_until(master, b"OTHER_TARGET", strip_styles=True)
+        os.write(master, b"\x0b")
+        read_until(master, b"FIRST_SOURCE")
+        for action in ("stream", "mixed"):
+            ids.write_text("")
+            gate.write_text(action)
+            os.write(master, b"\x0a")
+            read_until(master, b"Reading Git")
+            os.write(master, b"\x1b")
+            read_until(master, b"Git cancelled")
+            gone(int(ids.read_text()))
         gate.write_text("fail")
         os.write(master, b"s")
         read_until(master, b"Enter files")

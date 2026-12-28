@@ -73,7 +73,7 @@ priv fn since_patch(s: Review, file: u64, text: str, mut io: Console) -> str nee
     for arg in ["--full-index", "--no-index", "--", "-"] { cmd.args.push(arg.clone()) }
     cmd.args.push("./${s.files[file].path}")
     cmd.timeout_ns = 2_000_000_000
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    let child = start_git(cmd, true)?
     let bytes: [u8] = text
     child.write_all(bytes) catch {
         std.sys.IoError { kind, path } => { child.abort(); fail std.sys.io(kind, path) }

@@ -1,6 +1,6 @@
 # Local review pipeline
 
-Use Git to list changes and generate the patch for the active file. This keeps Git semantics and avoids linking a second Git implementation. Each Git read owns a process group so cancellation stops helpers too. Check for input while draining output and waiting for exit. Publish a patch only after a successful read so cancellation cannot pair a new filename with the previous diff.
+Use Git to list changes and generate the patch for the active file. This keeps Git semantics and avoids linking a second Git implementation. Each Git read owns a process group so cancellation stops helpers too. Check for input while reading stdout and waiting for exit. Send unused stderr directly to the null device so a noisy helper cannot block on diagnostics or grow a capture buffer. Git exit status determines success. Publish a patch only after a successful read so cancellation cannot pair a new filename with the previous diff.
 
 Ordinary startup borrows the terminal descriptors during discovery. Enter raw mode and allocate the full grid when a review is ready, or when a Git read takes 100 ms and needs a cancellable progress frame. A fast clean launch writes only `No changes`. Watch mode enters immediately because an empty review remains interactive.
 
