@@ -56,7 +56,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | f or Ctrl+p | Fuzzy find a changed file |
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
-| ? | Open compact help. Tab switches between compact and full help. Scroll with j/k or the arrow keys. |
+| ? | Open shortcuts. Tab switches between compact and full lists. Press / to filter all keys and actions. Use ↑/↓ to scroll, Esc to clear the filter and ? to close. |
 | Space | Mark viewed and advance to unreviewed changes |
 | O | Visit the next unreviewed file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |

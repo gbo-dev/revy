@@ -69,6 +69,8 @@ priv struct Review {
     help: bool = false
     help_all: bool = false
     help_top: u64 = 0
+    help_search: bool = false
+    help_query: str = ""
     notice: str = ""
     hunks: u64 = 0
     added: u64 = 0

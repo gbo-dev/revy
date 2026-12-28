@@ -17,6 +17,10 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
     let files = list_files(comparison, mut io, mut totals)?
     count_new(mut files, mut totals)
     let next = Review { files: move files, totals: move totals, comparison: move comparison, dir: s.dir.clone(), focus: s.focus, help: s.help, sidebar_active: s.sidebar_active, panel: s.panel }
+    next.help_all = s.help_all
+    next.help_top = s.help_top
+    next.help_search = s.help_search
+    next.help_query = s.help_query.clone()
     next.branch = move badge
     if s.comparison.stacked {
         let n = s.comparison.commits.len()

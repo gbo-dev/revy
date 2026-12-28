@@ -541,47 +541,68 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
 }
 
 priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
-    // Change only the attribute bits on painted rows. Leave glyphs, links,
-    // wide cells and the underlying diff colors intact.
+    // Replace both colors so even bright diff backgrounds fade behind help.
+    let shade = terminal.pack_cell_b(.Rgb { r: 64, g: 61, b: 57 }, .Rgb { r: 0, g: 0, b: 0 })
     let dim = terminal.pack_cell_a(0, terminal.ATTR_DIM, 0)
     for row in 0..g.rows {
         if !terminal.is_row_damaged(g, row) { continue }
         let cells = std.buf.slice_mut<u64>(mut g.next_a, row*g.cols, (row+1)*g.cols)
         for cell in mut cells { cell = cell | dim }
+        let colors = std.buf.slice_mut<u64>(mut g.next_b, row*g.cols, (row+1)*g.cols)
+        for color in mut colors { color = shade }
     }
-    let lines: Vec<str> = if !s.help_all { [
-        "Navigation", "/    search", "J/K  jump changes", "Ctrl+j/k files", "f    find file", "n/N  next/previous", "a    full file",
-        "Review", "Space mark & next", "v    toggle viewed", "m    mark hunk", "u    undo mark", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
+    let entries: Vec<str> = if !s.help_all && !s.help_search { [
+        "Navigation", "j/k  scroll", "h/l  pan", "gg/G top/end", "/    search", "J/K  jump changes", "Ctrl+j/Ctrl+k files", "f    find file", "n/N  next/previous", "a    full file",
+        "", "Review", "Space mark & next", "v    toggle viewed", "m    mark hunk", "u    undo mark", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
     ] } else { [
-        "Navigation", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
-        "J/K  jump hunks", "Ctrl+j/k files", "< >  stack commits", "f    find file",
+        "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/Ctrl+u half page", "gg/G top/end",
+        "J/K  jump hunks", "Ctrl+j/Ctrl+k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
-        "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed", "u    undo mark",
-        "m    mark hunk", "i/I  note/browse", "b    feedback", "e    edit", "V    select lines", "y    copy/path",
-        "r    refresh & check", "F    final check", "q    quit",
-        "Context", "a    full file", "Enter expand", "Esc  collapse",
-        "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
+        "", "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed", "u    undo mark",
+        "m    mark hunk", "i/I  note/browse", "b    feedback",
+        "", "Actions", "e    edit", "V    select lines", "y    copy/path",
+        "r    refresh & check", "F    final check", "?    shortcuts", "q    quit",
+        "", "Context", "a    full file", "Enter expand", "Esc  collapse",
+        "", "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
         "[ ]  old/new", "=    split", "U    unified", "w    wrap", "T    cycle theme"
     ] }
-    let width = std.num.min(w, 46)
-    let cols: u64 = if width >= 44 { 2 } else { 1 }
+    let count = entries.len()
+    let lines = if s.help_query.is_empty() { move entries } else {
+        let matches: Vec<str> = []
+        let query = std.text.lower(s.help_query)
+        for entry in entries {
+            if entry.contains(" ") && std.text.lower(entry).contains(query) { matches.push(entry.clone()) }
+        }
+        if matches.is_empty() { matches.push("No shortcuts found") }
+        move matches
+    }
+    let width = std.num.min(w, 64)
+    let cols: u64 = if width >= 58 { 2 } else { 1 }
+    let inset: u64 = if width >= 30 { 3 } else { 1 }
+    // Keep the search prompt stationary as matches narrow.
     let rows = (lines.len()+cols-1)/cols
-    let visible = std.num.min(h-2, rows)
+    let capacity = (count+cols-1)/cols
+    let pad: u64 = if h >= capacity+4 { 1 } else { 0 }
+    let visible = std.num.min(h-2, capacity)
     let x = (w-width)/2
     let y = (h-visible-2)/2
-    s.help_top = std.num.min(s.help_top, rows-visible)
-    terminal.clear_rect(mut g, ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), (visible+2).to_u16()), plain(0))
+    s.help_top = std.num.min(s.help_top, std.num.max(rows, visible)-visible)
+    terminal.clear_rect(mut g, ui.tokens.Area.new(x.to_u16(), (y-pad).to_u16(), width.to_u16(), (visible+2+2*pad).to_u16()), plain(0))
     let heading = pen(6, terminal.ATTR_REVERSE)
-    put(mut g, x+1, y, width-2, if s.help_all { "All shortcuts" } else { "Keybindings" }, heading)
+    let title = if s.help_search { "/ ${s.help_query}_" } else if s.help_all { "All shortcuts" } else { "Keybindings" }
+    put(mut g, x+inset, y, width-2*inset, title, heading)
     for i in 0..lines.len() {
         let row = i % rows
         if row < s.help_top || row >= s.help_top + visible { continue }
         let line = lines[i]
-        let group = line == "Navigation" || line == "Review" || line == "Context" || line == "Layout"
-        put(mut g, x+1+(i/rows)*(width/cols), y+1+row-s.help_top, width/cols-2, line, if group { pen(6, terminal.ATTR_BOLD) } else { plain(0) })
+        let group = !line.contains(" ")
+        put(mut g, x+inset+(i/rows)*(width/cols), y+1+row-s.help_top, width/cols-2*inset, line, if group { pen(6, terminal.ATTR_BOLD) } else { plain(0) })
     }
     let hint = if s.help_all { "Tab compact" } else { "Tab more" }
-    put(mut g, x+1, y+visible+1, width-2, if width >= 38 { "$hint   j/k scroll   ? close" } else { "$hint  ? close" }, heading)
+    let footer = if s.help_search { "Esc back   ↑/↓ scroll" }
+        else if width >= 58 { "$hint    / search    j/k scroll    ? close" }
+        else if width >= 36 { "$hint  / search  ? close" } else { "/ search   ? close" }
+    put(mut g, x+inset, y+visible+1, width-2*inset, footer, heading)
 }
 
 test "emphasis excludes the diff sign and shared code" {
@@ -734,8 +755,10 @@ test "help dims the review, keeps the popup bright and restores the diff on clos
     frame = Frame {}
     draw(mut s, mut screen, mut frame)
     assert terminal.attr_has(terminal.cell_style(screen.grid, 4, 1).attr, terminal.ATTR_DIM)
-    assert !terminal.attr_has(terminal.cell_style(screen.grid, 26, 8).attr, terminal.ATTR_DIM)
-    assert terminal.cell_text(screen.grid, 26, 8) == "K"
+    assert terminal.cell_style(screen.grid, 4, 1).fg == (terminal.Color.Rgb { r: 64, g: 61, b: 57 })
+    assert !terminal.attr_has(terminal.cell_style(screen.grid, 19, 7).attr, terminal.ATTR_DIM)
+    assert terminal.cell_text(screen.grid, 19, 7) == "K"
+    assert terminal.cell_text(screen.grid, 51, 8) == "R"
     let _ = screen.present(2)
     s.help = false
     frame = Frame {}

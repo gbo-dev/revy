@@ -265,10 +265,28 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if s.help {
+            io.last = Frame {}
+            if s.help_search && motion != terminal.KEY_DOWN && motion != terminal.KEY_UP {
+                if motion == terminal.KEY_ESCAPE {
+                    s.help_search = false
+                    s.help_query = ""
+                } else if motion == terminal.KEY_BACKSPACE && !s.help_query.is_empty() {
+                    let end = s.help_query.floor_char_boundary(s.help_query.len()-1)
+                    s.help_query = s.help_query[0..end].clone()
+                } else if motion >= 32 && motion < 127 && s.help_query.len() < 32 {
+                    std.text.push_char(mut s.help_query, std.text.Char(motion))
+                }
+                s.help_top = 0
+                continue
+            }
+            if motion == '/' {
+                s.help_search = true
+                s.help_top = 0
+                continue
+            }
             if motion == terminal.KEY_TAB {
                 s.help_all = !s.help_all
                 s.help_top = 0
-                io.last = Frame {}
                 continue
             }
             if motion == 'j' || motion == terminal.KEY_DOWN { s.help_top += 1; continue }
@@ -279,7 +297,6 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             s.help_top = 0
             s.help = false
             s.help_all = false
-            io.last = Frame {}
             if motion == '?' || motion == 'q' || motion == terminal.KEY_ESCAPE { continue }
         }
         if motion == 'q' { return .Quit }
