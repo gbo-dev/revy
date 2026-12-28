@@ -99,7 +99,7 @@ The first expansion reads a full patch through Git and checks both object IDs ag
 
 ## Layout
 
-Revy chooses a layout from the space left after line numbers and borders. With default settings and three-digit gutters, 80 columns shows a unified diff, 96 shows two sides, and 120 or 160 adds the tree. Automatic layout reserves 40 source columns per side. In unified view a replacement shows the removed line immediately above its addition. Unchanged lines appear once with their new number. Wrapping works in all layouts.
+Revy chooses a layout from the space left after line numbers and borders. With default settings and three-digit gutters, 80 columns shows a unified diff, 96 shows two sides, and 120 or 160 adds the tree. Automatic layout reserves 40 source columns per side. Wider split views leave up to two blank columns between panes and one at the right edge. In unified view a replacement shows the removed line immediately above its addition. Unchanged lines appear once with their new number. Wrapping works in all layouts.
 
 A separator counts omitted lines between disconnected ranges. It anchors to the next visible source row. Enter reveals context and the count shrinks as the gap closes. The display map for unified lines, wrapping and separators is limited to 200,000 screen rows. Over that limit Revy drops wrapping, then falls back to split rows without separators if necessary.
 

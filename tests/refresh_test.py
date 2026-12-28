@@ -6,6 +6,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import re
 import struct
 import subprocess
 import tempfile
@@ -301,7 +302,10 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"I")
         read_until(fd, b"No notes on this patch")
         os.write(fd, b"w")
-        read_until(fd, b"ED_END")
+        # The right margin can wrap the last letter onto another terminal row.
+        frame = read_until(fd, b"q quit")
+        text = re.sub(rb"\x1b\[[0-9;]*[A-Za-z]|[\r\n]", b"", frame)
+        assert b"WRAPPED_END" in text, frame
         os.write(fd, b"V")
         read_until(fd, b"j/k extend")
         os.write(fd, b"hy")

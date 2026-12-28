@@ -288,6 +288,13 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let lw = mid - sidebar - (if panel == ']' { 0 } else if mid == w { edge * 2 } else { edge })
     let rw = w - mid - (if mid == w { 0 } else { edge * 2 })
     let inset = if gutter == 0 { 0 } else { gutter + 1 }
+    // Spend spare columns on separation without changing the split threshold.
+    // The painter and the wrap map must use the same reduced widths.
+    if panel == '=' {
+        let minimum = inset + 40
+        if lw > minimum { lw -= std.num.min(lw-minimum, if edge == 0 { 2 } else { 1 }) }
+        if rw > minimum { rw -= 1 }
+    }
     let left = if lw == 0 { 0 } else { lw - inset }
     let right = if unified { left } else if rw == 0 { 0 } else { rw - inset }
     let mono = screen.caps.color == .Mono
@@ -364,8 +371,9 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             if s.hunks > 1 {
                 let badge = if hunk == 0 { "Context" } else { "Hunk $hunk/${s.hunks}" }
                 if stop > start+badge.len() {
-                    end = stop-badge.len()-1
-                    put(mut screen.grid, end+1, 0, badge.len(), badge, rail)
+                    let badge_x = stop-badge.len()
+                    end = badge_x - std.num.min(2, badge_x-start)
+                    put(mut screen.grid, badge_x, 0, badge.len(), badge, rail)
                 }
             }
             let _ = terminal.put_str_fit(mut screen.grid, start, 0, end-start, section(s, hunk), plain(8), .Right)
@@ -398,7 +406,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         let row = s.rows[part.row]
         if part.gap > 0 {
             let x = terminal.put_str_clipped(mut screen.grid, sidebar + edge, y, w - sidebar - 2 * edge, " … ${part.gap} unchanged lines", plain(8))
-            if x+2 < w-edge { put(mut screen.grid, x+2, y, w-edge-x-2, section(s, row.hunk), plain(8)) }
+            if x+4 < w-edge { put(mut screen.grid, x+4, y, w-edge-x-4, section(s, row.hunk), plain(8)) }
         } else if row.marker {
             put(mut screen.grid, sidebar + edge, y, w - sidebar - 2 * edge, row.left, plain(6))
         } else {
@@ -788,4 +796,24 @@ test "hunk bar widths keep the line number and source columns fixed" {
         assert terminal.cell_text(screen.grid, 2, 1) == "1" && terminal.cell_text(screen.grid, 4, 1) == "a"
     }
     assert settings("hunk_bar_width=2").is_none()
+}
+
+test "split margins separate clipped code from the next gutter and preserve wrapped text" {
+    let patch = "@@ -1 +1 @@ a long section name that reaches the hunk counter\n-12345678901234567890123456789012345678901234567890\n+new\n@@ -12 +12 @@\n-c\n+d\n"
+    let s = Review { files: [File { path: "x", label: "x", fresh: false }], panel: '=', sections: hunk_sections(patch) }
+    set_rows(mut s, project(patch))
+    for soft in [false, true] {
+        s.comparison.layout.wrap = soft
+        let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Dark, 96, 10)
+        let frame = Frame {}
+        draw(mut s, mut screen, mut frame)
+        assert terminal.cell_text(screen.grid, 46, 1) == " " && terminal.cell_text(screen.grid, 47, 1) == " "
+        assert terminal.cell_text(screen.grid, 48, 1) == "▎"
+        assert terminal.cell_text(screen.grid, 37, 0) == " " && terminal.cell_text(screen.grid, 38, 0) == " "
+        if soft {
+            assert terminal.cell_text(screen.grid, 45, 1) == "2"
+            assert terminal.cell_text(screen.grid, 4, 2) == "3"
+        } else { assert terminal.cell_text(screen.grid, 45, 1) == "›" }
+        s.wrap = Wrap {}
+    }
 }
