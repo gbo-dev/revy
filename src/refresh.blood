@@ -26,10 +26,7 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
         let n = s.comparison.commits.len()
         next.branch = "${n - s.comparison.index}/$n ${s.comparison.rev[0..8]}"
     } else if s.comparison.pr > 0 { next.branch = "PR #${s.comparison.pr}" }
-    if next.files.is_empty() {
-        if s.comparison.stacked { next.notice = "${next.branch}  No changes  < > commits  q quit" }
-        return next
-    }
+    if next.files.is_empty() { return next }
     restore_marks(mut next) catch { std.sys.IoError { .. } => { next.notice = "Cannot read viewed state" } }
     select_refresh(s, mut next)
     // Read the branch alongside the patch, once per refresh.
@@ -73,11 +70,23 @@ priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.s
     next
 }
 
-priv fn refresh(mut s: Review, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+priv fn refresh(mut s: Review, mut io: Console, manual: bool = false) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     let line = if s.rows.is_empty() { 1 } else { edit_line(s.rows, s.cursor) }
     let candidate = try { Option<Review>.Some(refreshed(s, line, mut io)?) } catch {
         std.sys.IoError { .. } => { s.notice = "Refresh failed. Showing previous diff"; .None },
         std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Showing previous diff"; .None }
+    }
+    // Keep only the already loaded review. Its paths can no longer be loaded
+    // or marked against the live tree until a nonempty refresh succeeds.
+    if candidate is .Some(next) {
+        if next.files.is_empty() && !s.files.is_empty() && !s.comparison.stacked &&
+            (manual || s.refresh_view != .Current) {
+            if manual { s.refresh_view = .Clean }
+            s.sidebar_active = false
+            s.anchor = std.u64.MAX
+            s.pending_g = false
+            return
+        }
     }
     publish_refresh(mut s, move candidate)
 }

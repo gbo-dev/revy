@@ -33,7 +33,11 @@ priv fn new_text(row: Row) -> view str {
 @derive(Copy, Eq)
 priv enum Update { Current, Changed, Gone }
 
+@derive(Copy, Eq)
+priv enum RefreshView { Current, Clean, Previous }
+
 priv struct Review {
+    refresh_view: RefreshView = .Current
     undo: Vec<MarkEdit> = []
     checkpoints: Vec<Checkpoint> = []
     baseline: Vec<Checkpoint> = []

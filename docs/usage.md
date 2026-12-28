@@ -211,6 +211,8 @@ State is local to the directory you launched from. Opening a subdirectory starts
 
 ### Review rounds
 
+If a manual refresh finds no changes, press `Esc` to revisit the last displayed patch read-only. Scroll or jump between hunks with `J/K`. Press `Esc` again for the clean screen, `r` to retry or `q` to quit. Watch mode picks up new changes automatically. Empty commits in a stack keep `<` and `>` available.
+
 Press `r` to refresh without switching modes. If the footer shows **ALL**, you already have the full comparison. **ROUND** compares against your last completed review in this session. Opening Revy alone creates no checkpoint.
 
 Finish a working-tree review with Space or `v` and leave Revy open. When every file is marked viewed, Revy keeps the available reviewed text as a checkpoint. After another editing pass, press `r` to refresh and recheck marks, then `d` to switch from the blue **ALL** badge to the amber **ROUND** badge.

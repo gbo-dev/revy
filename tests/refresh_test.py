@@ -79,6 +79,17 @@ with tempfile.TemporaryDirectory() as directory:
         file.write_text("MANUAL\n")
         os.write(fd, b"r")
         read_until(fd, b"MANUAL")
+        file.write_text("COMMITTED\n")
+        os.write(fd, b"r")
+        clean = read_until(fd, b"q quit")
+        assert b"No changes" in clean and b"Esc previous patch" in clean
+        os.write(fd, b"\x1b")
+        assert b"MANUAL" in read_until(fd, b"read-only")
+        os.write(fd, b"vmi\x1b")
+        read_until(fd, b"Esc previous patch")
+        file.write_text("BACK_AGAIN\n")
+        os.write(fd, b"r")
+        read_until(fd, b"BACK_AGAIN")
     file.write_text("COMMITTED\n")
     with viewer(root, "--watch") as fd:
         read_until(fd, b"No changes")

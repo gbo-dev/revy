@@ -192,7 +192,7 @@ priv fn split_fits(s: Review, width: u64) -> bool {
 }
 
 priv fn sidebar_width(s: Review, width: u64) -> u64 {
-    if s.focus { return 0 }
+    if s.focus || s.refresh_view == .Previous { return 0 }
     let tree = file_columns(s.comparison.layout, width)
     if s.comparison.layout.file_width == 0 {
         tree = std.num.min(tree, s.tree.columns + (if s.comparison.layout.borders { 1 } else { 0 }))
@@ -229,10 +229,15 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         last = Frame {}
         return
     }
-    if s.files.is_empty() {
+    if s.files.is_empty() || s.refresh_view == .Clean {
         terminal.clear(mut screen.grid)
-        let message = if !s.notice.is_empty() { s.notice.clone() } else if s.comparison.live { "No changes · watching" } else { "No changes · r refresh" }
-        put(mut screen.grid, 1, 0, w - 1, message, plain(6))
+        let title = if s.comparison.stacked { "${s.branch}  No changes" }
+            else if s.comparison.live { "No changes · watching" } else { "No changes" }
+        let hint = if s.refresh_view == .Clean { "Esc previous patch" }
+            else if s.comparison.stacked { "< > commits" } else { "" }
+        put(mut screen.grid, 1, 0, w-1, if s.notice.is_empty() { title } else { s.notice }, pen(6, terminal.ATTR_BOLD))
+        put(mut screen.grid, 1, 1, w-1, hint, plain(0))
+        put(mut screen.grid, 1, h-1, w-1, "r refresh  q quit", plain(6))
         last = Frame { cols: w, rows: h }
         return
     }
@@ -484,6 +489,11 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     }
     if !s.help && !s.notice.is_empty() {
         put(mut screen.grid, 0, h - 1, w, s.notice, plain(3))
+        return
+    }
+    if s.refresh_view == .Previous {
+        let hint = if w >= 56 { "Previous patch · read-only   Esc back  r refresh  q quit" } else { "Read-only  Esc back" }
+        put(mut screen.grid, 0, h-1, w, hint, plain(3))
         return
     }
     if !s.help && s.update != .Current {
