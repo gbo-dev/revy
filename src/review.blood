@@ -34,6 +34,7 @@ priv fn new_text(row: Row) -> view str {
 priv enum Update { Current, Changed, Gone }
 
 priv struct Review {
+    undo: Vec<MarkEdit> = []
     checkpoints: Vec<Checkpoint> = []
     baseline: Vec<Checkpoint> = []
     round: bool = false

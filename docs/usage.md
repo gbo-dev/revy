@@ -43,7 +43,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | Ctrl+d / Ctrl+u | Move half a page down / up |
 | PageDown / PageUp | Move a page down / up |
 | 1 / 2 | Focus files / diff |
-| [ / ] / = / u | Old side / new side / split / unified. Repeat the same key to restore automatic layout. |
+| [ / ] / = / U | Old side / new side / split / unified. Repeat the same key to restore automatic layout. |
 | a | Toggle full-file context |
 | Enter | Expand nearby context, toggle a directory or focus the selected file |
 | - | Collapse or expand all directories in the sidebar |
@@ -60,6 +60,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | Space | Mark viewed and advance to unreviewed changes |
 | O | Visit the next unreviewed file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
+| u | Undo the last hunk or file mark |
 | m | Toggle the current hunk and advance. A half circle means partial progress on the exact patch. |
 | d | Switch between the full comparison and the latest review round |
 | v | Toggle viewed status for the displayed patch |
@@ -98,7 +99,7 @@ The first expansion reads a full patch through Git and checks both object IDs ag
 
 ## Layout
 
-Revy chooses a layout from the space left after line numbers and borders. With default settings and three-digit gutters, 80 columns shows a unified diff, 96 shows two sides, and 120 or 160 adds the tree. Automatic layout reserves 40 source columns per side. In unified view a replacement shows the removed line immediately above its addition, with a minus or plus beside the corresponding source number. Unchanged lines appear once with their new number. Wrapping works in all layouts.
+Revy chooses a layout from the space left after line numbers and borders. With default settings and three-digit gutters, 80 columns shows a unified diff, 96 shows two sides, and 120 or 160 adds the tree. Automatic layout reserves 40 source columns per side. In unified view a replacement shows the removed line immediately above its addition. Unchanged lines appear once with their new number. Wrapping works in all layouts.
 
 A separator counts omitted lines between disconnected ranges. It anchors to the next visible source row. Enter reveals context and the count shrinks as the gap closes. The display map for unified lines, wrapping and separators is limited to 200,000 screen rows. Over that limit Revy drops wrapping, then falls back to split rows without separators if necessary.
 
@@ -190,7 +191,9 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 When several hunks are visible, the header shows the active hunk number. A violet bar to the left of the line numbers marks the active hunk in both split and unified views. It follows the light or dark theme. Use `J/K` to move between hunks and `m` to toggle the active hunk and advance. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
 
-To undo a hunk mark immediately after advancing, press `K` then `m`. On the last hunk, press `m` again. Use `v` to toggle the entire file. On a partially reviewed file, `v` marks everything viewed and a second `v` clears all marks.
+Press `u` to undo a mark made with `m`, `v` or Space. Undo returns to the affected file or hunk and restores partial progress, including after marking a whole file viewed. It also rolls back a review checkpoint completed by that mark. Press `u` repeatedly to step back. Notes are independent.
+
+Undo keeps up to 32 changes in memory, with a 4 MiB budget for previous checkpoint text. Refreshing successfully, changing stack commits or quitting clears the history. Revy checks the patch identity and saved record before restoring a mark. A changed record or a different patch blocks undo.
 
 Hunk marks persist across restarts without a time limit. They belong to the exact file patch. A new patch invalidates partial and complete progress for that file. Other files retain their marks.
 

@@ -35,6 +35,7 @@ revy main...@   # Review the current branch from its merge base with main
 | `Enter` / `a` / `Esc` | Expand nearby lines / show the full file / collapse |
 | `i` / `b` | Leave a line note / collect [review feedback](docs/usage.md#review-feedback) |
 | `m` / `Space` | Mark a hunk / file viewed and advance |
+| `u` / `U` | Undo a review mark / toggle unified view |
 | `o` / `O` | Jump to the next unreviewed hunk / file |
 | `r` / `F` | Recheck saved marks / run the final review check |
 | `?` / `q` | Show keys / quit |

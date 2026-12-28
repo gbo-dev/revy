@@ -321,6 +321,15 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             if copy_key(mut s, motion, mut io) { continue }
         }
+        if motion == 'u' {
+            s.pending_g = false
+            undo_mark(mut s, mut io) catch {
+                std.sys.IoError { .. } => { s.notice = "Cannot undo review mark" },
+                std.sys.Nonzero { .. } => { s.notice = "Cannot verify patch for undo" }
+            }
+            io.last = Frame {}
+            continue
+        }
         if motion == 'd' || (s.round && motion == terminal.KEY_ESCAPE && s.search.query.is_empty()) {
             toggle_since(mut s, mut io)
             io.last = Frame {}
@@ -359,7 +368,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
-        if motion == '[' || motion == ']' || motion == '=' || motion == 'u' {
+        if motion == '[' || motion == ']' || motion == '=' || motion == 'U' {
             s.panel = if s.panel == motion { 0 } else { motion }
             io.last = Frame {}
             continue

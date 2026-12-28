@@ -1,0 +1,113 @@
+namespace revy
+
+// Only successful mark writes go into the current comparison's undo history.
+priv struct MarkEdit {
+    path: str
+    patch: str
+    before: str
+    after: str
+    hunk: u64
+    advanced: bool = false
+    baseline: Vec<Checkpoint> = []
+}
+
+priv fn saved_record(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return "" }
+    let info = std.sys.Fs.lstat(path)?
+    if info.kind != .File || info.len > PATCH_LINES+65 { fail std.sys.io_of(std.os.EINVAL, path) }
+    snapshot_text(path, info.len) catch {
+        std.Malformed { .. } => { fail std.sys.io_of(std.os.EINVAL, path) },
+        _ => ?
+    }
+}
+
+priv fn put_record(path: str, data: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if data.is_empty() { std.sys.Fs.remove(path)? }
+    else { std.sys.Fs.write_atomic(path, data)? }
+}
+
+priv fn save_progress(mut s: Review, mark: Mark, bits: str, hunk: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let name = s.files[s.file].path
+    let path = "${s.dir}/${fingerprint(name)}"
+    let before = saved_record(path)?
+    let data = if mark == .Unread { "" } else if mark == .Partial { "${s.patch_id}\n$bits" } else { s.patch_id.clone() }
+    let edit = MarkEdit { path: name.clone(), patch: s.patch_id.clone(), before: move before, after: fingerprint(data), hunk }
+    std.sys.Fs.make_dir_all(s.dir)?
+    put_record(path, data)?
+    set_shown_mark(mut s, mark)
+    s.progress = if mark == .Partial { bits.clone() } else { "" }
+    remember(mut s)
+    if round_ready(s) {
+        edit.advanced = true
+        std.mem.swap(mut edit.baseline, mut s.baseline)
+        complete_round(mut s)
+    }
+    s.undo.push(move edit)
+    // Keep at most one checkpoint budget of source text across all entries.
+    let bytes: u64 = 0
+    let n = s.undo.len()
+    let keep: u64 = 0
+    while keep < n && keep < 32 {
+        for snapshot in s.undo[n-1-keep].baseline { bytes += snapshot.text.len() }
+        if bytes > 4194304 { break }
+        keep += 1
+    }
+    if keep < n {
+        for i in 0..keep { s.undo.swap(i, n-keep+i) }
+        s.undo.truncate(keep)
+    }
+}
+
+priv fn undo_mark(mut s: Review, mut io: Console) needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    if s.undo.is_empty() { s.notice = "No review marks to undo"; return }
+    let at = s.undo.len()-1
+    let edit = s.undo[at]
+    let file = for i in 0..s.files.len() {
+        if s.files[i].path == edit.path { break i }
+    } else { s.notice = "File left the review. Press r to refresh"; return }
+    let patch = ""
+    if file != s.file { patch = patch_for(s.files[file], s.comparison, mut io)? }
+    let id = if file == s.file { s.patch_id.clone() } else { fingerprint(patch) }
+    if id != edit.patch { s.notice = "Patch changed. Cannot undo"; return }
+    let path = "${s.dir}/${fingerprint(edit.path)}"
+    if fingerprint(saved_record(path)?) != edit.after { s.notice = "Saved mark changed. Press r to refresh"; return }
+    put_record(path, edit.before)?
+    let previous = s.undo.pop() catch { std.NotFound { .. } => { return } }
+    if previous.advanced { std.mem.swap(mut s.baseline, mut previous.baseline) }
+    leave_since(mut s)
+    if file != s.file {
+        s.file = file
+        display_patch(mut s, patch, project(patch))
+    } else {
+        s.progress = ""
+        let mark = decode_mark(previous.before, id, mut s.progress)
+        set_shown_mark(mut s, mark)
+    }
+    remember(mut s)
+    if previous.hunk > 0 {
+        for i in 0..s.rows.len() {
+            if s.rows[i].hunk_start && s.rows[i].hunk == previous.hunk {
+                s.cursor = i
+                s.top = i
+                s.wrap = Wrap {}
+                break
+            }
+        }
+    }
+    s.notice = "Undid review mark"
+    show_round(mut s, mut io)
+}
+
+test "mark history retains the most recent 32 successful changes in order" {
+    provide { std.sys.MemFs } {
+        let file = File { path: "x", label: "x", fresh: false }
+        let s = Review { files: [move file], dir: "/state" }
+        for i in 0..35 {
+            s.patch_id = "patch-$i"
+            save_progress(mut s, .Viewed, "", 0)?
+        }
+        assert s.undo.len() == 32
+        assert s.undo[0].patch == "patch-3" && s.undo[31].patch == "patch-34"
+        assert s.undo[0].before == "patch-2"
+    }
+}

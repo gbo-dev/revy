@@ -76,6 +76,12 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(master, b"No viewed snapshot")
         os.write(master, b"v")
         read_until(master, b"Viewed")
+        os.write(master, b"u")
+        read_until(master, b"Undid review mark")
+        os.write(master, b"d")
+        read_until(master, b"No viewed snapshot")
+        os.write(master, b"v")
+        read_until(master, b"Viewed")
         file.write_text("SECOND_ROUND\nkeep\nnew\n")
         os.write(master, b"r")
         read_until(master, b"1 changed")
@@ -151,3 +157,53 @@ with tempfile.TemporaryDirectory() as directory:
         os.close(master)
         os.close(slave)
     print("Round mode spans files, skips reviewed paths and shows new additions")
+
+with tempfile.TemporaryDirectory() as directory:
+    home = Path(directory)
+    root = home / "repo"
+    root.mkdir()
+    env = dict(os.environ, XDG_CONFIG_HOME=str(home / "config"), XDG_STATE_HOME=str(home / "state"), TERM="xterm-256color")
+    source = root / "alpha"
+    source.write_text("before\n" + "same\n" * 20 + "end\n")
+    for args in [["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "-qm", "base"]]:
+        subprocess.run(["git", *args], cwd=root, env=env, check=True)
+    source.write_text("after\n" + "same\n" * 20 + "new\n")
+    (root / "beta").write_text("BETA_SOURCE\n")
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
+    proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, env=env)
+    try:
+        read_until(master, b"q quit")
+        os.write(master, b"m")
+        read_until(master, b"Partial")
+        record = next((home / "state").glob("revy/viewed/*/*"))
+        partial = record.read_bytes()
+        assert partial.endswith(b"\n10")
+        os.write(master, b" ")
+        read_until(master, b"BETA_SOURCE")
+        os.write(master, b"u")
+        read_until(master, b"Undid review mark")
+        assert record.read_bytes() == partial
+        os.write(master, b"U")
+        read_until(master, b"Unified")
+        os.write(master, b"u")
+        read_until(master, b"Undid review mark")
+        assert not record.exists()
+        os.write(master, b"u")
+        read_until(master, b"No review marks")
+        os.write(master, b"v")
+        read_until(master, b"Viewed")
+        record.write_text("another session")
+        os.write(master, b"u")
+        read_until(master, b"Saved mark changed")
+        assert record.read_text() == "another session"
+        os.write(master, b"q")
+        assert proc.wait(timeout=3) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+        os.close(slave)
+    print("Cross-file undo, partial progress, unified view and concurrent mark protection passed")

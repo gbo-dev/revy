@@ -39,6 +39,11 @@ priv fn read_mark(dir: str, file: File, id: str, mut progress: str) -> Mark need
     let path = "$dir/${fingerprint(file.path)}"
     if !std.sys.Fs.exists(path)? { return .Unread }
     let saved = std.sys.Fs.read_text(path)?
+    decode_mark(saved, id, mut progress)
+}
+
+priv fn decode_mark(saved: str, id: str, mut progress: str) -> Mark {
+    if saved.is_empty() { return .Unread }
     if saved == id { return .Viewed }
     if saved.starts_with("$id\n") {
         let bits = saved[id.len()+1..]
@@ -61,19 +66,8 @@ priv fn set_shown_mark(mut s: Review, mark: Mark) {
 
 priv fn toggle_viewed(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError } {
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
-    let path = "${s.dir}/${fingerprint(s.files[s.file].path)}"
     if shown_mark(s) == .Oversized { s.notice = "Cannot mark an oversized patch"; return }
-    if shown_mark(s) == .Viewed {
-        std.sys.Fs.remove(path)?
-        set_shown_mark(mut s, .Unread)
-    } else {
-        std.sys.Fs.make_dir_all(s.dir)?
-        std.sys.Fs.write_atomic(path, s.patch_id)?
-        set_shown_mark(mut s, .Viewed)
-    }
-    s.progress = ""
-    remember(mut s)
-    complete_round(mut s)
+    save_progress(mut s, if shown_mark(s) == .Viewed { .Unread } else { .Viewed }, "", 0)?
     leave_since(mut s)
 }
 
@@ -83,7 +77,6 @@ priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError 
     let h = s.rows[s.cursor].hunk
     if h == 0 || s.rows[s.cursor].extra { s.notice = "No hunk here"; return }
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
-    let path = "${s.dir}/${fingerprint(s.files[s.file].path)}"
     let mark = shown_mark(s)
     let bits = ""
     let done: u64 = 0
@@ -92,20 +85,8 @@ priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError 
         if on != (i + 1 == h) { bits.push("1"); done += 1 }
         else { bits.push("0") }
     }
-    std.sys.Fs.make_dir_all(s.dir)?
-    if done == 0 {
-        std.sys.Fs.remove(path)?
-        set_shown_mark(mut s, .Unread)
-    } else if done == s.hunks {
-        std.sys.Fs.write_atomic(path, s.patch_id)?
-        set_shown_mark(mut s, .Viewed)
-    } else {
-        std.sys.Fs.write_atomic(path, "${s.patch_id}\n$bits")?
-        set_shown_mark(mut s, .Partial)
-    }
-    remember(mut s)
-    complete_round(mut s)
-    s.progress = move bits
+    let next: Mark = if done == 0 { .Unread } else if done == s.hunks { .Viewed } else { .Partial }
+    save_progress(mut s, next, bits, h)?
     if h < s.hunks { navigate(mut s, 'J') }
 }
 

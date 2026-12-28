@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"second replacement")
         os.write(fd, b"=")
         read_until(fd, b"Old")
-        os.write(fd, b"u")
+        os.write(fd, b"U")
         read_until(fd, b"Unified")
         os.write(fd, b"?")
         read_until(fd, b"Tab more")

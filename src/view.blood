@@ -270,7 +270,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     }
     let sidebar = sidebar_width(s, w)
     if sidebar == 0 { s.sidebar_active = false }
-    let unified = s.panel == 'u' || (s.panel == 0 && !split_fits(s, w-sidebar))
+    let unified = s.panel == 'U' || (s.panel == 0 && !split_fits(s, w-sidebar))
     let panel: u32 = if unified { '[' } else if s.panel == 0 { '=' } else { s.panel }
     // A fixed file list prevents whole terminal rows from moving together.
     // Skip the encoder's full-width scroll search while the sidebar is visible.
@@ -543,17 +543,17 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
     }
     let lines: Vec<str> = if !s.help_all { [
         "Navigation", "/    search", "J/K  jump changes", "Ctrl+j/k files", "f    find file", "n/N  next/previous", "a    full file",
-        "Review", "Space mark & next", "v    toggle viewed", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
+        "Review", "Space mark & next", "v    toggle viewed", "m    mark hunk", "u    undo mark", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
     ] } else { [
         "Navigation", "h/l  pan", "Ctrl+d/u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
-        "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed",
+        "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed", "u    undo mark",
         "m    mark hunk", "i/I  note/browse", "b    feedback", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh & check", "F    final check", "q    quit",
         "Context", "a    full file", "Enter expand", "Esc  collapse",
         "Layout", "1/2  files/diff", "Tab  toggle tree", "Enter open/fold", "-    fold all",
-        "[ ]  old/new", "=    split", "u    unified", "w    wrap", "T    theme"
+        "[ ]  old/new", "=    split", "U    unified", "w    wrap", "T    theme"
     ] }
     let width = std.num.min(w, 46)
     let cols: u64 = if width >= 44 { 2 } else { 1 }
@@ -726,8 +726,8 @@ test "help dims the review, keeps the popup bright and restores the diff on clos
     frame = Frame {}
     draw(mut s, mut screen, mut frame)
     assert terminal.attr_has(terminal.cell_style(screen.grid, 4, 1).attr, terminal.ATTR_DIM)
-    assert !terminal.attr_has(terminal.cell_style(screen.grid, 26, 9).attr, terminal.ATTR_DIM)
-    assert terminal.cell_text(screen.grid, 26, 9) == "K"
+    assert !terminal.attr_has(terminal.cell_style(screen.grid, 26, 8).attr, terminal.ATTR_DIM)
+    assert terminal.cell_text(screen.grid, 26, 8) == "K"
     let _ = screen.present(2)
     s.help = false
     frame = Frame {}
@@ -757,7 +757,7 @@ test "active hunk rail follows m even when both hunks fit on screen" {
 
 test "light unified hunk bar preserves large line numbers and note targets without signs" {
     let patch = "@@ -1234 +1234 @@\n-old\n+new\n@@ -1300 +1300 @@\n-a\n+b\n"
-    let s = Review { files: [File { path: "x", label: "x", fresh: false }], panel: 'u' }
+    let s = Review { files: [File { path: "x", label: "x", fresh: false }], panel: 'U' }
     s.comparison.layout.light = true
     set_rows(mut s, project(patch))
     let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Light, 80, 10)
