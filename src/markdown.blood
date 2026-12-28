@@ -53,8 +53,8 @@ priv fn markdown_line(mut lexer: Scanner, code: str, mut out: Vec<syntax.Span>) 
 test "Markdown headings, inline code and language fences reset independently" {
     let rows = project("@@ -1,5 +1,5 @@\n # Title\n Try \x60revy\x60\n-~~~go\n+~~~rust\n func foo()\n ~~~\n@@ -30 +30 @@\n func foo()\n")
     let tokens = highlight("README.md", mut rows)
-    assert tokens[rows[0].old_colors.start.to_u64()].color == 5
+    assert tokens[rows[0].old_colors.start.to_u64()].tone == .Keyword
     assert tokens[rows[1].old_colors.start.to_u64()].start == 5
-    assert tokens[rows[3].old_colors.start.to_u64()].color == 5
+    assert tokens[rows[3].old_colors.start.to_u64()].tone == .Keyword
     assert rows[5].old_colors.start == rows[5].old_colors.end
 }

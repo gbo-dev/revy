@@ -6,6 +6,7 @@ priv struct Layout {
     old_percent: u64 = 50
     borders: bool = false
     light: bool = false
+    terminal_syntax: bool = false
     wrap: bool = false
     compact_folders: bool = true
 }
@@ -37,6 +38,9 @@ priv fn settings(text: str) -> Option<Layout> {
         } else if key == "theme" {
             if value != "dark" && value != "light" { return .None }
             layout.light = value == "light"
+        } else if key == "syntax_theme" {
+            if value != "revy" && value != "terminal" { return .None }
+            layout.terminal_syntax = value == "terminal"
         } else if key == "borders" || key == "compact_folders" || key == "wrap" {
             if value != "true" && value != "false" { return .None }
             if key == "borders" { layout.borders = value == "true" }

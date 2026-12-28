@@ -114,9 +114,9 @@ test "Go raw strings and comments end independently in split review" {
     pane(mut grid, 0, 0, 40, 0, 2, context.left, 0, Words {}, tokens, context.old_colors)
     pane(mut grid, 0, 1, 40, 0, 2, new_text(context), 0, Words {}, tokens, context.new_colors)
     pane(mut grid, 0, 2, 40, 0, 12, rows[3].left, 0, Words {}, tokens, rows[3].old_colors)
-    assert terminal.cell_style(grid, 1, 0).fg == plain(tone_color(.Comment)).fg
-    assert terminal.cell_style(grid, 1, 1).fg == plain(tone_color(.StringLit)).fg
-    assert terminal.cell_style(grid, 1, 2).fg == plain(tone_color(.Keyword)).fg
+    assert terminal.cell_style(grid, 1, 0).fg == syntax_ink(.Comment, Layout {})
+    assert terminal.cell_style(grid, 1, 1).fg == syntax_ink(.StringLit, Layout {})
+    assert terminal.cell_style(grid, 1, 2).fg == syntax_ink(.Keyword, Layout {})
 }
 
 test "Go source preserves quoted comment delimiters and numeric exponents" {
@@ -124,9 +124,9 @@ test "Go source preserves quoted comment delimiters and numeric exponents" {
     let tokens = highlight("main_test.go", mut rows)
     let grid = terminal.new_grid(60, 1)
     pane(mut grid, 0, 0, 60, 0, 1, rows[0].right, 2, Words {}, tokens, rows[0].new_colors)
-    assert terminal.cell_style(grid, 1, 0).fg == plain(tone_color(.Keyword)).fg
-    assert terminal.cell_style(grid, 7, 0).fg == plain(tone_color(.StringLit)).fg
-    assert terminal.cell_style(grid, 13, 0).fg == plain(tone_color(.StringLit)).fg
-    assert terminal.cell_style(grid, 24, 0).fg == plain(tone_color(.Number)).fg
-    assert terminal.cell_style(grid, 30, 0).fg == plain(tone_color(.Comment)).fg
+    assert terminal.cell_style(grid, 1, 0).fg == syntax_ink(.Keyword, Layout {})
+    assert terminal.cell_style(grid, 7, 0).fg == syntax_ink(.StringLit, Layout {})
+    assert terminal.cell_style(grid, 13, 0).fg == syntax_ink(.StringLit, Layout {})
+    assert terminal.cell_style(grid, 24, 0).fg == syntax_ink(.Number, Layout {})
+    assert terminal.cell_style(grid, 30, 0).fg == syntax_ink(.Comment, Layout {})
 }

@@ -5,7 +5,7 @@ namespace revy
 priv struct Colors { start: u32 = 0, end: u32 = 0, ascii: bool = true }
 
 @derive(Copy)
-priv struct Token { start: u16, end: u16, color: u8 }
+priv struct Token { start: u16, end: u16, tone: syntax.Tone }
 
 priv fn extension(path: str) -> view str {
     let i = path.len()
@@ -37,6 +37,24 @@ priv fn tone_color(tone: syntax.Tone) -> u8 {
         .Addition => 2,
         .Deletion => 1,
         _ => 0
+    }
+}
+
+// Keep tones in the token cache so switching palettes only repaints visible rows.
+priv fn syntax_ink(tone: syntax.Tone, layout: Layout) -> terminal.Color {
+    if layout.terminal_syntax { return plain(tone_color(tone)).fg }
+    let light = layout.light
+    match tone {
+        .Keyword => if light { .Rgb { r: 145, g: 35, b: 96 } } else { .Rgb { r: 255, g: 155, b: 190 } },
+        .StringLit => if light { .Rgb { r: 18, g: 86, b: 56 } } else { .Rgb { r: 181, g: 224, b: 154 } },
+        .Number | .Constant => if light { .Rgb { r: 135, g: 63, b: 8 } } else { .Rgb { r: 255, g: 196, b: 124 } },
+        .Type => if light { .Rgb { r: 0, g: 91, b: 93 } } else { .Rgb { r: 125, g: 224, b: 207 } },
+        .Function => if light { .Rgb { r: 92, g: 53, b: 154 } } else { .Rgb { r: 208, g: 181, b: 255 } },
+        .Property | .Info => if light { .Rgb { r: 16, g: 72, b: 146 } } else { .Rgb { r: 147, g: 206, b: 255 } },
+        .Comment => if light { .Rgb { r: 72, g: 83, b: 95 } } else { .Rgb { r: 179, g: 191, b: 204 } },
+        .Addition => if light { .Rgb { r: 19, g: 92, b: 43 } } else { .Rgb { r: 132, g: 231, b: 165 } },
+        .Deletion => if light { .Rgb { r: 146, g: 36, b: 36 } } else { .Rgb { r: 255, g: 162, b: 151 } },
+        _ => .Default
     }
 }
 
@@ -81,10 +99,9 @@ priv fn scan(mut lexer: Scanner, text: str, mut scratch: Vec<syntax.Span>,
                 pos = std.text.cluster_bounded(code, pos, code.len()).end
             }
         }
-        let color = tone_color(span.tone)
-        if color != 0 && pos > from {
+        if tone_color(span.tone) != 0 && pos > from {
             if tokens.len() == 65536 { break }
-            tokens.push(Token { start: (from + 1).to_u16(), end: (pos + 1).to_u16(), color })
+            tokens.push(Token { start: (from + 1).to_u16(), end: (pos + 1).to_u16(), tone: span.tone })
         }
     }
     Colors { start, end: tokens.len().to_u32(), ascii }
@@ -114,7 +131,7 @@ priv fn highlight(path: str, mut rows: Vec<Row>) -> Vec<Token> {
 }
 
 priv fn paint(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str,
-              tokens: Vec<Token>, colors: Colors, bg: terminal.Color, from: u64) {
+              tokens: Vec<Token>, colors: Colors, bg: terminal.Color, from: u64, layout: Layout) {
     let at = from
     let col: u64 = 0
     for i in colors.start.to_u64()..colors.end.to_u64() {
@@ -127,7 +144,8 @@ priv fn paint(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str,
             at = start
         }
         if col >= width { break }
-        let style = plain(t.color)
+        let style = plain(0)
+        style.fg = syntax_ink(t.tone, layout)
         style.bg = bg
         let _ = terminal.put_str_range(mut g, x + col, y, width - col, text, start, end, style)
     }
@@ -155,4 +173,22 @@ test "wide text omits the diff sign and preserves the column of a following numb
     assert terminal.cell_text(grid, 1, 0) == "界"
     assert terminal.cell_text(grid, 5, 0) == "4"
     assert terminal.cell_style(grid, 5, 0).fg != terminal.cell_style(grid, 0, 0).fg
+}
+
+test "syntax palettes repaint cached tokens and preserve diff backgrounds" {
+    let rows = project("@@ -0,0 +1 @@\n+fn main() {}\n")
+    let tokens = highlight("main.rs", mut rows)
+    let grid = terminal.new_grid(24, 3)
+    let .Some(light) = settings("theme=light\nsyntax_theme=revy") else { assert false; return }
+    let .Some(ansi) = settings("syntax_theme=terminal") else { assert false; return }
+    assert settings("syntax_theme=unknown").is_none()
+    let layouts = [Layout {}, light, ansi]
+    for y in 0..3 {
+        pane(mut grid, 0, y, 24, 0, 1, rows[0].right, 2, Words {}, tokens, rows[0].new_colors, "", 0, 1, layouts[y])
+        assert terminal.cell_text(grid, 0, y) == "f"
+        assert terminal.cell_style(grid, 0, y).bg == terminal.cell_style(grid, 2, y).bg
+    }
+    assert terminal.cell_style(grid, 0, 0).fg == (terminal.Color.Rgb { r: 255, g: 155, b: 190 })
+    assert terminal.cell_style(grid, 0, 1).fg == (terminal.Color.Rgb { r: 145, g: 35, b: 96 })
+    assert terminal.cell_style(grid, 0, 2).fg == plain(5).fg
 }

@@ -102,7 +102,7 @@ A separator counts omitted lines between disconnected ranges. It anchors to the 
 
 Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page.
 
-Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. The default dark palette draws inspiration from Lumen. Press `T` for the light palette.
+Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. The default dark palette draws inspiration from Lumen. Press `T` to switch between dark and light diff and syntax colors. You can also [use terminal colors for syntax](configuration.md).
 
 Adjust the [pane widths and compact folders](configuration.md) in the optional user config. Long paths drop leading directories first, as in `…/module/one.go`. A long filename gets a middle ellipsis to keep the extension visible. Panes are borderless by default. Use `revy --borders` for a frame with shared edges around the file tree and diff panes.
 

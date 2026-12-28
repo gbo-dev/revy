@@ -8,6 +8,7 @@ old_percent = 50
 compact_folders = true
 wrap = false
 theme = dark
+syntax_theme = revy
 borders = false
 ```
 
@@ -15,7 +16,8 @@ borders = false
 - `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest. A non-default split takes precedence over the 40-column target when at least 88 columns remain for the diff.
 - `compact_folders` displays chains of single-child directories as one expandable row.
 - `wrap` enables soft wrapping. Use `--wrap` at launch or press `W` to toggle wrapping during review.
-- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override the diff palette. The surrounding UI inherits the terminal background.
+- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override the palette or press `T` during review. The surrounding UI inherits the terminal background.
+- `syntax_theme` defaults to `revy`, which pairs syntax colors with the dark or light diff palette. Set it to `terminal` to use your terminal’s ANSI colors for syntax. Both options preserve the diff backgrounds and line numbers.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
 Use one setting per line. Comments start with `#`. Invalid settings, unreadable files and files over 16 KiB produce a warning and fall back to defaults.

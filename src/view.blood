@@ -34,7 +34,8 @@ priv fn shared_edges(a: str, b: str) -> Edges {
 }
 
 priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
-             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0, fragment_start: u64 = 1, light: bool = false, soft: bool = false, mono: bool = false) {
+             line: u64, text: str, color: u8, words: Words, tokens: Vec<Token>, colors: Colors, query: str = "", scroll: u64 = 0, fragment_start: u64 = 1, layout: Layout = Layout {}, soft: bool = false, mono: bool = false) {
+    let light = layout.light
     if text.is_empty() {
         let area = ui.tokens.Area.new(x.to_u16(), y.to_u16(), width.to_u16(), 1)
         let placeholder = plain(0)
@@ -94,7 +95,7 @@ priv fn pane(mut g: terminal.Grid, x: u64, y: u64, width: u64, gutter: u64,
     }
     if room == 0 { return }
     put(mut g, start, y, room, text[from..], ink)
-    paint(mut g, start, y, room, text, tokens, colors, ink.bg, from)
+    paint(mut g, start, y, room, text, tokens, colors, ink.bg, from, layout)
     if words.count > 0 { emphasize(mut g, start, y, room, text, from, words, color, light, mono) }
     if query.is_empty() { return }
     let at = std.num.max(1, from)
@@ -387,7 +388,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
                 pane(mut screen.grid, x, y, lw, gutter, if part.continuation { 0 } else { line },
                      side_text(row, old), color, if old { pair.old } else { pair.new }, s.tokens,
                      if old { row.old_colors } else { row.new_colors }, needle(s.search), s.horizontal,
-                     if old { part.old } else { part.new }, s.comparison.layout.light, soft, mono)
+                     if old { part.old } else { part.new }, s.comparison.layout, soft, mono)
                 if s.anchor != std.u64.MAX && (color == 0 || old == s.old_side) &&
                    part.row >= std.num.min(s.cursor, s.anchor) && part.row <= std.num.max(s.cursor, s.anchor) {
                     put(mut screen.grid, x + gutter, y, 1, "▌", mark)
@@ -398,11 +399,11 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
             }
             if panel != ']' {
                 pane(mut screen.grid, sidebar + edge, y, lw, gutter, if part.continuation { 0 } else { row.old_line },
-                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal, part.old, s.comparison.layout.light, soft, mono)
+                     row.left, if row.left.starts_with("-") { 1 } else { 0 }, pair.old, s.tokens, row.old_colors, needle(s.search), s.horizontal, part.old, s.comparison.layout, soft, mono)
             }
             if panel != '[' {
                 pane(mut screen.grid, mid + edge, y, rw, gutter, if part.continuation { 0 } else { row.new_line },
-                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal, part.new, s.comparison.layout.light, soft, mono)
+                     new_text(row), if row.right.starts_with("+") { 2 } else { 0 }, pair.new, s.tokens, row.new_colors, needle(s.search), s.horizontal, part.new, s.comparison.layout, soft, mono)
             }
             if s.anchor != std.u64.MAX && part.row >= std.num.min(s.cursor, s.anchor) && part.row <= std.num.max(s.cursor, s.anchor) {
                 let x = if s.old_side { sidebar } else { mid }
@@ -621,7 +622,7 @@ test "clipping cues respect wide characters, panning and soft wraps" {
     let g = terminal.new_grid(6, 4)
     for y in 0..4 {
         pane(mut g, 0, y, 6, 0, 1, if y == 0 { " 界abcd" } else { " 界abcdef" },
-             0, Words {}, [], Colors {}, "", if y == 2 { 2 } else { 0 }, 1, false, y == 3)
+             0, Words {}, [], Colors {}, "", if y == 2 { 2 } else { 0 }, 1, Layout {}, y == 3)
     }
     assert terminal.cell_text(g, 5, 0) == "d"
     assert terminal.cell_text(g, 5, 1) == "›"
@@ -634,9 +635,9 @@ test "missing sides and monochrome changes keep the same text inset in both them
     let g = terminal.new_grid(20, 3)
     let pair = changes("-return old", "+return new")
     for light in [false, true] {
-        pane(mut g, 0, 0, 20, 3, 0, "", 0, Words {}, [], Colors {}, "", 0, 1, light)
-        pane(mut g, 0, 1, 20, 3, 1, "-return old", 1, pair.old, [], Colors {}, "", 0, 1, light, false, true)
-        pane(mut g, 0, 2, 20, 3, 1, "+return new", 2, pair.new, [], Colors {}, "", 0, 1, light, false, true)
+        pane(mut g, 0, 0, 20, 3, 0, "", 0, Words {}, [], Colors {}, "", 0, 1, Layout { light })
+        pane(mut g, 0, 1, 20, 3, 1, "-return old", 1, pair.old, [], Colors {}, "", 0, 1, Layout { light }, false, true)
+        pane(mut g, 0, 2, 20, 3, 1, "+return new", 2, pair.new, [], Colors {}, "", 0, 1, Layout { light }, false, true)
         assert terminal.cell_text(g, 2, 0) == "·" && terminal.cell_text(g, 4, 0) == " "
         assert terminal.cell_text(g, 3, 1) == "-" && terminal.cell_text(g, 3, 2) == "+"
         assert terminal.cell_text(g, 4, 1) == "r"
