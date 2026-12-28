@@ -99,6 +99,7 @@ priv struct Projection {
 }
 
 priv fn swap_projection(mut s: Review) {
+    s.search.hit_row = std.u64.MAX
     std.mem.swap(mut s.rows, mut s.original.rows)
     std.mem.swap(mut s.tokens, mut s.original.tokens)
     std.mem.swap(mut s.sections, mut s.original.sections)

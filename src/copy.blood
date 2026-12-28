@@ -18,6 +18,7 @@ priv fn selected_lines(s: Review) -> Option<str> {
 }
 
 priv fn default_side(s: Review) -> bool {
+    if on_hit(s) && s.panel != '[' && s.panel != ']' { return s.search.hit_old }
     s.panel == '[' || (s.panel != ']' && (s.rows[s.cursor].new_line == 0 || (s.wrap.unified && !s.wrap.lines.is_empty() && s.wrap.lines[s.wrap.top].row == s.cursor && s.wrap.lines[s.wrap.top].deletion)))
 }
 

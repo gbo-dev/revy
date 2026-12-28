@@ -66,6 +66,19 @@ priv fn wrap_rows(rows: Vec<Row>, left: u64, right: u64, method: ui.tokens.Width
     w
 }
 
+priv fn hit_fragment(s: Review) -> u64 {
+    let target = s.wrap.first[s.cursor]
+    for i in target..s.wrap.lines.len() {
+        let part = s.wrap.lines[i]
+        if part.row != s.cursor { break }
+        if s.wrap.unified && part.deletion != s.search.hit_old { continue }
+        let start = if s.search.hit_old { part.old } else { part.new }
+        if start > s.search.hit_byte { break }
+        target = i
+    }
+    target
+}
+
 priv fn wrap_scroll(mut s: Review, height: u64, step: u64, down: bool) {
     let limit = std.num.max(height, s.wrap.lines.len()) - height
     let current = if s.wrap.lines[s.wrap.top].row == s.top { s.wrap.top } else { s.wrap.first[s.top] }

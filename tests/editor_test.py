@@ -20,7 +20,7 @@ def run(root, editor, warning=None):
     proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave, env=env)
     try:
         read_until(master, b"q quit")
-        os.write(master, b"e" if warning else b"/changed\re")
+        os.write(master, b"e" if warning else b"Uw/changed\re")
         if warning:
             read_until(master, warning)
         else:
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as directory:
     for args in [["init", "-q"], ["add", "."], ["-c", "user.name=Test",
             "-c", "user.email=test@example.com", "commit", "-qm", "base"]]:
         subprocess.run(["git", *args], cwd=root, check=True)
-    target.write_text("first\nchanged\n")
+    target.write_text("first\n" + "x" * 3000 + "changed\n")
     editor = root.parent / "test-editor"
     editor.write_text("""#!/bin/sh
 set -eu

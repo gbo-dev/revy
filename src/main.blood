@@ -222,6 +222,7 @@ priv fn scroll_key(mut s: Review, code: u32, mods: u8, motion: u32, mut io: Cons
     let single = !s.sidebar_active &&
         (motion == 'j' || motion == 'k' || motion == terminal.KEY_DOWN || motion == terminal.KEY_UP)
     if single || half || motion == terminal.KEY_PAGE_UP || motion == terminal.KEY_PAGE_DOWN {
+        s.search.hit_row = std.u64.MAX
         let height = pane_height(std.num.max(3, io.screen.rows.to_u64()), s.comparison.layout.borders)
         let step = if single { 1 } else if half { std.num.max(1, height / 2) } else { height }
         let down = code == 'd' || motion == terminal.KEY_PAGE_DOWN || motion == 'j' || motion == terminal.KEY_DOWN

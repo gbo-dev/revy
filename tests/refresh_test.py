@@ -135,6 +135,24 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"MIDDLE_SOURCE")
     print("Git comparisons, live refresh, search and file selection passed")
 
+    # The replacement has one logical row but fills several unified screens.
+    file.write_text("x" * 2000 + " WRAPPED_MATCH tail\n")
+    with viewer(root, "--wrap", width=80, height=6) as fd:
+        read_until(fd, b"q quit")
+        os.write(fd, b"/WRAPPED_MATCH\r")
+        read_until(fd, b"tail")
+        os.write(fd, b"i")
+        read_until(fd, b"Note new 1")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"Esc clear")
+        os.write(fd, b"/COMMITTED\r")
+        read_until(fd, b"COMMITTED")
+        os.write(fd, b"i")
+        read_until(fd, b"Note old 1")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"Esc clear")
+    print("Wrapped unified search and note coordinates passed")
+
     # Full context merges the Git hunks. The viewer must retain both stops.
     lines = [f"source_{i:03}\n" for i in range(120)]
     lines[0] = "BEGIN_FILE\n"

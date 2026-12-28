@@ -17,6 +17,9 @@ priv struct Search {
     notes: Vec<Comment> = []
     input: str = ""
     query: str = ""
+    hit_row: u64 = std.u64.MAX
+    hit_old: bool = false
+    hit_byte: u64 = 0
     choices: Vec<Candidate> = []
     selected: u64 = 0
     // Distance from the original file. Zero means no outstanding Git reads.
@@ -88,13 +91,30 @@ priv fn find_row(rows: Vec<Row>, query: str, back: bool, skip: u64) -> Option<u6
     .None
 }
 
+// A paired replacement has one source row but two unified display lines.
+// Prefer the new side when both contain the query.
+priv fn land_hit(mut s: Review, i: u64) {
+    s.cursor = i
+    let row = s.rows[i]
+    let text = new_text(row)
+    s.search.hit_row = i
+    s.search.hit_old = text.is_empty() || !text[1..].contains(s.search.query)
+    let side = side_text(row, s.search.hit_old)
+    s.search.hit_byte = 1 + (side[1..].find(s.search.query) ?? 0)
+}
+
+priv fn on_hit(s: Review) -> bool {
+    s.search.hit_row == s.cursor && !s.search.query.is_empty()
+}
+
 priv fn seek(mut s: Review, back: bool, initial: bool = false) {
     if s.search.query.is_empty() { s.notice = "Use / to search"; return }
+    s.search.hit_row = std.u64.MAX
     s.search.skipped_large = shown_mark(s) == .Oversized
     s.search.scan = .Text
     s.search.back = back
     let skip = if initial { s.top } else if back { s.rows.len() - s.cursor } else { s.cursor + 1 }
-    if find_row(s.rows, s.search.query, back, skip) is .Some(i) { s.cursor = i; return }
+    if find_row(s.rows, s.search.query, back, skip) is .Some(i) { land_hit(mut s, i); return }
     s.search.distance = 1
 }
 
@@ -104,7 +124,7 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
     let back = s.search.back
     s.search.distance = 0
     if d == s.files.len() {
-        if find_row(s.rows, s.search.query, back, 0) is .Some(i) { s.cursor = i; s.notice = "Search wrapped" }
+        if find_row(s.rows, s.search.query, back, 0) is .Some(i) { land_hit(mut s, i); s.notice = "Search wrapped" }
         else { s.notice = "No matching rows" }
         if s.search.skipped_large { s.notice.push(" (skipped oversized patches)") }
         return
@@ -133,8 +153,9 @@ priv fn scan_next(mut s: Review, mut io: Console) needs { std.sys.Process, std.s
         else {
             display_patch(mut s, patch, project(patch))
             enter_since(mut s, delta)
+            if s.original.rows.is_empty() { return }
         }
-        s.cursor = i
+        land_hit(mut s, i)
         if s.search.skipped_large { s.notice = "Search skipped oversized patches" }
     } else { s.search.distance = d + 1 }
 }

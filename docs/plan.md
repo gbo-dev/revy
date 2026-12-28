@@ -43,9 +43,6 @@ Consider bounded idle verification only if the explicit check leaves too much wa
 
 Preserve the [local review pipeline](adr/local-review.md). Keep literal Git paths, disabled external diff and text conversion, escaped terminal controls, explicit editor handoff, atomic viewed marks and recovery to the last usable review. Keep source text out of persisted progress fingerprints.
 
-- Extend benchmarks to large file counts, oversized generated files, sustained agent edits and repeated review cycles. Measure revalidation CPU and memory separately from startup. Retain the existing startup, scrolling, CPU, memory, executable size, allocation and idle gates.
-- Test source coordinates across wrapping, context, unified layouts, search, notes and editor handoff. Keep the same source model across renderers.
-
 ## Limitations
 
 Patch parsing and syntax highlighting run on the UI thread. Long lines clip unless wrapping is enabled, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.

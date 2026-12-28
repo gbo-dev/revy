@@ -53,6 +53,7 @@ priv fn reveal(mut ctx: Context, cursor: u64) {
 }
 
 priv fn reframe(mut s: Review, cursor: u64, collapse: bool) {
+    let hit = on_hit(s)
     let offset = if s.cursor >= s.top { s.cursor - s.top } else { 0 }
     let rows: Vec<Row> = []
     let last: u64 = 0
@@ -70,6 +71,7 @@ priv fn reframe(mut s: Review, cursor: u64, collapse: bool) {
     }
     s.wrap = Wrap {}
     s.rows = move rows
+    s.search.hit_row = if hit { s.cursor } else { std.u64.MAX }
     s.gutter = gutter_width(last, s.hunks)
     s.top = if s.cursor > offset { s.cursor - offset } else { 0 }
     s.tokens = highlight(s.files[s.file].path, mut s.rows)
@@ -110,8 +112,12 @@ test "full and local context retain source coordinates, viewport and original hu
     let .Some(ctx) = combine(base, expanded) else { assert false; return }
     let file = File { path: "x", label: "x", fresh: false, mark: .Viewed }
     let s = Review { files: [move file], rows: move base, cursor: 1, top: 0, context: move ctx }
+    s.search.query = "f"
+    seek(mut s, false, true)
+    assert on_hit(s) && default_side(s)
     s.context.full = true
     reframe(mut s, 5, false)
+    assert on_hit(s) && default_side(s) && source_line(s.rows[s.cursor], true) == 6
     assert s.rows.len() == 7 && s.cursor - s.top == 1
     assert s.rows[s.cursor].old_line == 6 && edit_line(s.rows, s.cursor) == 6
     navigate(mut s, 'K')

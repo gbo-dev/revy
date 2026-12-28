@@ -324,7 +324,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         length = s.wrap.lines.len()
         top = s.wrap.top
         if s.wrap.lines[top].row != s.top { top = s.wrap.first[s.top] }
-        if s.cursor < s.wrap.lines[top].row || s.cursor > s.wrap.lines[std.num.min(length-1, top+height-1)].row {
+        if on_hit(s) {
+            let hit = hit_fragment(s)
+            if hit < top || hit >= top+height { top = hit }
+        } else if s.cursor < s.wrap.lines[top].row || s.cursor > s.wrap.lines[std.num.min(length-1, top+height-1)].row {
             top = s.wrap.first[s.cursor]
         }
     } else {

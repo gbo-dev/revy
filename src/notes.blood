@@ -108,6 +108,7 @@ priv fn move_note(mut s: Review, key: u32) {
             break
         }
     }
+    s.search.hit_row = std.u64.MAX
     s.cursor = pos
     s.old_side = old
     edit_note(mut s)
@@ -140,6 +141,7 @@ priv fn note_jump(mut s: Review, edit: bool) {
     let note = s.search.notes[s.search.selected]
     for i in 0..s.rows.len() {
         if source_line(s.rows[i], note.old) == note.line {
+            s.search.hit_row = std.u64.MAX
             s.cursor = i
             s.top = i
             s.old_side = note.old
