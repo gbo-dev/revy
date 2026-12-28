@@ -17,6 +17,8 @@ Run `just verify` on an otherwise idle development machine with Python 3 and a w
 
 The harness runs plain text, Rust and Go separately. Each uses a 120 by 36 terminal, a 2,000-line replacement and 31 untracked files. Launch includes Git and ends at the footer. Scroll latency ends at the first response byte. CPU and peak RSS use the operating system's child resource accounting for the viewer, which may include Git descendants. Idle output checks for redraws. The event loop must block while idle.
 
+`just repeat-perf` measures an explicit refresh separately from startup. A watch session holds the active patch through 20 atomic saves at 50 ms intervals and reloads the final edit on refresh. A separate session marks 64 tracked files, adds 1,000 untracked paths, then rewrites a growing subset of reviewed files over eight rounds. Each round must report the exact viewed, changed, partial and unread counts. A final edit exceeds the 8 MiB patch limit and must be reported separately. The harness measures refresh through the completed status line. It samples viewer CPU including reaped children and current viewer RSS at completion on macOS and Linux. These samples are diagnostic, not peak memory or additional timing gates.
+
 Navigation must allocate zero heap objects during state transitions. Blood enforces this budget in the test wrapper. Test navigation across every file, row, pending prefix and supported motion in a small review. Check patch projection, control escaping and real terminal output. These bounded checks leave larger inputs and external Git behavior outside the model. See the [verification plan](plan.md#formal-verification-after-the-core-features-settle) for future model checks.
 
 ## Example run

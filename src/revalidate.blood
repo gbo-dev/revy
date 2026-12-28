@@ -64,11 +64,7 @@ priv fn stamp(path: str) -> Option<std.sys.Stat> needs { std.sys.Fs } fails { st
 }
 
 // Stage all marks before publishing. Failed or interrupted batches stay pending.
-priv fn verify_batch(mut s: Review, indices: Vec<u64>, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
-    let before: Vec<Option<std.sys.Stat>> = []
-    if s.comparison.worktree {
-        for i in indices { before.push(stamp(s.files[i].path)?) }
-    }
+priv fn verify_batch(mut s: Review, indices: Vec<u64>, before: Vec<Option<std.sys.Stat>>, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
     let .Some(ids) = read_batch(s, indices, mut io)? else {
         s.notice = "Patch list changed. Press r to retry"
         return
@@ -95,17 +91,29 @@ priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, s
     let d = start
     s.search.distance = 0
     let indices: Vec<u64> = []
+    let before: Vec<Option<std.sys.Stat>> = []
     while d < s.files.len() && indices.len() < s.search.batch_size {
         let i = (s.file + d) % s.files.len()
         if s.files[i].mark == .Pending {
-            if read_alone(s.files[i]) && !indices.is_empty() { break }
+            // Isolate likely overflows before they force repeated batch splits.
+            // Only the actual Git output can decide whether a patch is too big.
+            let file = s.files[i]
+            let alone = read_alone(file) || file.lines.added + file.lines.removed >= PATCH_LINES
+            if s.comparison.worktree {
+                let info = stamp(file.path) catch {
+                    std.sys.IoError { .. } => { s.notice = "Cannot check saved marks"; return }
+                }
+                if info is .Some(stat) && stat.len >= PATCH_BYTES { alone = true }
+                if alone && !indices.is_empty() { break }
+                before.push(info)
+            } else if alone && !indices.is_empty() { break }
             indices.push(i)
+            if alone { d += 1; break }
         }
         d += 1
-        if !indices.is_empty() && read_alone(s.files[i]) { break }
     }
     if !indices.is_empty() {
-        verify_batch(mut s, indices, mut io) catch {
+        verify_batch(mut s, indices, before, mut io) catch {
             std.sys.IoError { path: "patch limit", .. } => {
                 if indices.len() > 1 {
                     s.search.batch_size = indices.len() / 2
@@ -139,13 +147,16 @@ priv fn check_pending(mut s: Review, mut io: Console) needs { std.sys.Process, s
         let viewed: u64 = 0
         let changed: u64 = 0
         let partial: u64 = 0
+        let oversized: u64 = 0
         for file in s.files {
             if file.mark == .Viewed { viewed += 1 }
             if file.mark == .Changed { changed += 1 }
             if file.mark == .Partial { partial += 1 }
+            if file.mark == .Oversized { oversized += 1 }
         }
-        let unread = s.files.len() - viewed - changed - partial
+        let unread = s.files.len() - viewed - changed - partial - oversized
         s.notice = "$viewed/${s.files.len()} viewed  $changed changed  $partial partial  $unread unread"
+        if oversized > 0 { s.notice.push("  $oversized oversized") }
     } else if s.update == .Current {
         s.notice = if s.files[s.file].mark == .Viewed { "All files viewed" } else { "Only this file remains" }
     }

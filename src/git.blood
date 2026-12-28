@@ -10,6 +10,19 @@ priv fn start_git(cmd: std.sys.Command, input: bool = false) -> std.sys.IoChild 
     std.sys.spawn_io(cmd, opts)?
 }
 
+// A read reserves READ_SPARE bytes even at EOF. Probe the last chunk
+// separately so a single excess byte cannot double an 8 MiB buffer.
+priv fn read_chunk(mut child: std.sys.IoChild, mut out: std.bytes.Bytes, bounded: bool) -> u64 fails { std.sys.IoError } {
+    if !bounded || out.len() <= PATCH_BYTES - std.sys.READ_SPARE {
+        return child.read_stdout_within(mut out, GIT_SLICE)?
+    }
+    let tail = std.bytes.Bytes.new()
+    let n = child.read_stdout_within(mut tail, GIT_SLICE)?
+    if out.len() + n > PATCH_BYTES { fail std.sys.io_of(std.os.EFBIG, "patch limit") }
+    out.push_bytes(tail.view_of())
+    n
+}
+
 // A helper can outlive Git and keep stdout open.
 // A continuously writing child must yield to the keyboard as well as a silent one.
 priv fn collect(mut child: std.sys.IoChild, mut io: Console, bounded: bool) -> std.sys.Output needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError } {
@@ -22,7 +35,7 @@ priv fn collect(mut child: std.sys.IoChild, mut io: Console, bounded: bool) -> s
     loop {
         if !stdout_done {
             let before = out.len()
-            stdout_done = (child.read_stdout_within(mut out, GIT_SLICE) catch {
+            stdout_done = (read_chunk(mut child, mut out, bounded) catch {
                 std.sys.IoError { kind: .TimedOut, .. } => 1,
                 _ => ?
             }) == 0

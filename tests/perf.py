@@ -40,8 +40,8 @@ def drain(fd, quiet):
         os.read(fd, 65536)
 
 
-def mac_cpu(pid):
-    """Sample Revy and its reaped descendants before exit, in milliseconds."""
+def mac_usage(pid):
+    """Sample CPU milliseconds and resident bytes for a live viewer."""
     import ctypes as c
 
     lib = c.CDLL(None)
@@ -58,7 +58,7 @@ def mac_cpu(pid):
     if lib.proc_pid_rusage(pid, 2, c.byref(info)) or lib.mach_timebase_info(scale):
         raise OSError("Cannot sample Revy CPU")
     ms = scale[0] / scale[1] / 1e6
-    return (info.user + info.system) * ms, (info.child_user + info.child_system) * ms
+    return (info.user + info.system) * ms, (info.child_user + info.child_system) * ms, info.counters[4]
 
 
 def run(root, *, keys=b"", switch=False, idle=False, breakdown=None):
@@ -66,7 +66,7 @@ def run(root, *, keys=b"", switch=False, idle=False, breakdown=None):
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 120, 0, 0))
     start = time.perf_counter()
     proc = subprocess.Popen([EXE], cwd=root, stdin=slave, stdout=slave, stderr=slave,
-                            env=dict(os.environ, XDG_CONFIG_HOME=str(root / ".git" / "test-config"), TERM="xterm-256color"))
+                            env=dict(os.environ, XDG_STATE_HOME=str(root / ".git" / "state"), XDG_CONFIG_HOME=str(root / ".git" / "test-config"), TERM="xterm-256color"))
     samples = []
     try:
         frame = read_until(master, b"q quit")
@@ -93,7 +93,7 @@ def run(root, *, keys=b"", switch=False, idle=False, breakdown=None):
             os.write(master, b"\x0b")
             read_until(master, b"before")
         if breakdown is not None:
-            breakdown.append(mac_cpu(proc.pid))
+            breakdown.append(mac_usage(proc.pid)[:2])
         os.write(master, b"q")
         read_until(master, b"\x1b[?1049l")
         _, status, usage = os.wait4(proc.pid, 0)

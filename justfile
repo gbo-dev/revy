@@ -33,8 +33,12 @@ pin version:
 perf: build
     GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/perf.py
 
+# Measure repeat review CPU and memory and verify counts after each edit.
+repeat-perf: build
+    GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/repeat_perf.py
+
 # Run correctness checks and enforce the performance requirements.
-verify: check perf editor-test viewed-test refresh-test cancel-test feedback-test
+verify: check perf repeat-perf editor-test viewed-test refresh-test cancel-test feedback-test
 
 # Check terminal handoff, line targeting, refresh and editor failure.
 editor-test: build
