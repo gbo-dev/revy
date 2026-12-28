@@ -40,9 +40,24 @@ priv fn tone_color(tone: syntax.Tone) -> u8 {
     }
 }
 
+priv fn gorgeous(layout: Layout) -> bool {
+    !layout.light && layout.palette == .GorgeousBox
+}
+
 // Keep tones in the token cache so switching palettes only repaints visible rows.
 priv fn syntax_ink(tone: syntax.Tone, layout: Layout) -> terminal.Color {
-    if layout.terminal_syntax { return plain(tone_color(tone)).fg }
+    if gorgeous(layout) {
+        match tone {
+            .Comment => { return .Rgb { r: 102, g: 92, b: 84 } },
+            .Keyword => { return .Rgb { r: 251, g: 73, b: 52 } },
+            .Function => { return .Rgb { r: 238, g: 189, b: 53 } },
+            .StringLit => { return .Rgb { r: 152, g: 151, b: 26 } },
+            .Type => { return .Rgb { r: 142, g: 192, b: 124 } },
+            .Variable | .Parameter | .Property => { return .Rgb { r: 127, g: 162, b: 172 } },
+            _ => {}
+        }
+    }
+    if layout.palette == .Terminal { return plain(tone_color(tone)).fg }
     let light = layout.light
     match tone {
         .Keyword => if light { .Rgb { r: 145, g: 35, b: 96 } } else { .Rgb { r: 255, g: 155, b: 190 } },
@@ -99,7 +114,7 @@ priv fn scan(mut lexer: Scanner, text: str, mut scratch: Vec<syntax.Span>,
                 pos = std.text.cluster_bounded(code, pos, code.len()).end
             }
         }
-        if tone_color(span.tone) != 0 && pos > from {
+        if (tone_color(span.tone) != 0 || span.tone == .Variable || span.tone == .Parameter) && pos > from {
             if tokens.len() == 65536 { break }
             tokens.push(Token { start: (from + 1).to_u16(), end: (pos + 1).to_u16(), tone: span.tone })
         }
@@ -136,6 +151,7 @@ priv fn paint(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str,
     let col: u64 = 0
     for i in colors.start.to_u64()..colors.end.to_u64() {
         let t = tokens[i]
+        if (t.tone == .Variable || t.tone == .Parameter) && !gorgeous(layout) { continue }
         let start = std.num.max(from, t.start.to_u64())
         let end = t.end.to_u64()
         if end <= from { continue }
@@ -182,7 +198,7 @@ test "syntax palettes repaint cached tokens and preserve diff backgrounds" {
     let .Some(light) = settings("theme=light\nsyntax_theme=revy") else { assert false; return }
     let .Some(ansi) = settings("syntax_theme=terminal") else { assert false; return }
     assert settings("syntax_theme=unknown").is_none()
-    let layouts = [Layout {}, light, ansi]
+    let layouts = [Layout { palette: .Revy }, light, ansi]
     for y in 0..3 {
         pane(mut grid, 0, y, 24, 0, 1, rows[0].right, 2, Words {}, tokens, rows[0].new_colors, "", 0, 1, layouts[y])
         assert terminal.cell_text(grid, 0, y) == "f"
@@ -191,4 +207,22 @@ test "syntax palettes repaint cached tokens and preserve diff backgrounds" {
     assert terminal.cell_style(grid, 0, 0).fg == (terminal.Color.Rgb { r: 255, g: 155, b: 190 })
     assert terminal.cell_style(grid, 0, 1).fg == (terminal.Color.Rgb { r: 145, g: 35, b: 96 })
     assert terminal.cell_style(grid, 0, 2).fg == plain(5).fg
+}
+
+test "GorgeousBox is the dark default and preserves change backgrounds" {
+    let .Some(layout) = settings("syntax_theme=gorgeousbox") else { assert false; return }
+    assert gorgeous(Layout {}) && gorgeous(layout)
+    assert syntax_ink(.Variable, layout) == (terminal.Color.Rgb { r: 127, g: 162, b: 172 })
+    assert syntax_ink(.Comment, layout) == (terminal.Color.Rgb { r: 102, g: 92, b: 84 })
+    let rows = project("@@ -1 +1 @@\n let item = 1\n")
+    let tokens = highlight("main.blood", mut rows)
+    let grid = terminal.new_grid(28, 2)
+    for y in 0..2 {
+        pane(mut grid, 0, y, 28, 0, 1, rows[0].left, if y == 0 { 0 } else { 2 }, Words {}, tokens, rows[0].old_colors)
+        assert terminal.cell_style(grid, 0, y).fg == (terminal.Color.Rgb { r: 251, g: 73, b: 52 })
+        assert terminal.cell_style(grid, 4, y).fg == syntax_ink(.Variable, layout)
+        assert terminal.cell_style(grid, 9, y).fg == (terminal.Color.Rgb { r: 235, g: 219, b: 178 })
+    }
+    assert terminal.cell_style(grid, 0, 0).bg == (terminal.Color.Rgb { r: 0, g: 0, b: 0 })
+    assert terminal.cell_style(grid, 0, 1).bg == (terminal.Color.Rgb { r: 35, g: 50, b: 40 })
 }

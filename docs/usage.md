@@ -104,7 +104,7 @@ A separator counts omitted lines between disconnected ranges. It anchors to the 
 
 Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page.
 
-Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. The default dark palette draws inspiration from Lumen. Press `T` to switch between dark and light diff and syntax colors. You can also [use terminal colors for syntax](configuration.md).
+Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Color terminals omit the change signs in both unified and split views. Monochrome terminals keep them. The default pairs GorgeousBox syntax with Lumen-inspired diff colors. Press `T` to switch between dark and light diff and syntax colors. You can also [use terminal colors for syntax](configuration.md).
 
 Adjust the [pane widths and compact folders](configuration.md) in the optional user config. Long paths drop leading directories first, as in `…/module/one.go`. A long filename gets a middle ellipsis to keep the extension visible. Panes are borderless by default. Use `revy --borders` for a frame with shared edges around the file tree and diff panes.
 
@@ -189,6 +189,8 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 ## Viewed files
 
 When several hunks are visible, the header shows the active hunk number. A violet bar to the left of the line numbers marks the active hunk in both split and unified views. It follows the light or dark theme. Use `J/K` to move between hunks and `m` to toggle the active hunk and advance. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
+
+To undo a hunk mark immediately after advancing, press `K` then `m`. On the last hunk, press `m` again. Use `v` to toggle the entire file. On a partially reviewed file, `v` marks everything viewed and a second `v` clears all marks.
 
 Hunk marks persist across restarts without a time limit. They belong to the exact file patch. A new patch invalidates partial and complete progress for that file. Other files retain their marks.
 

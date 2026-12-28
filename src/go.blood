@@ -94,7 +94,7 @@ priv fn go_line(mut mode: GoMode, s: str, mut out: Vec<syntax.Span>) {
             i += 1
             while i < n && (ident(s.byte(i)) || digit(s.byte(i))) { i += 1 }
             tone = go_word(s[start..i])
-            if tone == .Plain && i < n && s.byte(i) == '(' { tone = .Function }
+            if tone == .Plain { tone = if i < n && s.byte(i) == '(' { .Function } else { .Variable } }
         } else if digit(c) || (c == '.' && digit(next)) {
             tone = .Number
             i = go_number(s, i)

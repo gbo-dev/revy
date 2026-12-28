@@ -8,7 +8,7 @@ old_percent = 50
 compact_folders = true
 wrap = false
 theme = dark
-syntax_theme = revy
+syntax_theme = gorgeousbox
 borders = false
 ```
 
@@ -17,10 +17,14 @@ borders = false
 - `compact_folders` displays chains of single-child directories as one expandable row.
 - `wrap` enables soft wrapping. Use `--wrap` at launch or press `w` to toggle wrapping during review.
 - `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override the palette or press `T` during review. The surrounding UI inherits the terminal background.
-- `syntax_theme` defaults to `revy`, which pairs syntax colors with the dark or light diff palette. Set it to `terminal` to use your terminal’s ANSI colors for syntax. Both options preserve the diff backgrounds and line numbers.
+- `syntax_theme` defaults to `gorgeousbox`, which pairs GorgeousBox dark with Revy light. Choose `revy` for the original dark and light palettes or `terminal` for ANSI syntax colors. All three preserve diff backgrounds and line numbers.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
 Use one setting per line. Comments start with `#`. Invalid settings, unreadable files and files over 16 KiB produce a warning and fall back to defaults.
+
+## GorgeousBox
+
+The dark source pane uses warm white (`#ebdbb2`) on black (`#000000`). Comments use `#665c54`, keywords `#fb4934`, functions `#eebd35`, strings `#98971a`, types `#8ec07c` and variables, parameters and properties `#7fa2ac`. Numbers and constants retain Revy’s amber.
 
 ## External editor
 
