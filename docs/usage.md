@@ -123,7 +123,7 @@ Each gutter shows its own source line number. Replacement blocks of up to 24 row
 
 The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `w` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Returning from the editor refreshes the review.
 
-A muted background and a single gutter dot mark the missing side of an addition or deletion. In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
+A gutter dot marks the missing side of an addition or deletion. Missing sides and unchanged lines use the terminal background. In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
 
 ## Cancelling Git
 

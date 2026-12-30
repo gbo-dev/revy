@@ -224,6 +224,6 @@ test "GorgeousBox is the dark default and preserves change backgrounds" {
         assert terminal.cell_style(grid, 4, y).fg == syntax_ink(.Variable, layout)
         assert terminal.cell_style(grid, 9, y).fg == (terminal.Color.Rgb { r: 235, g: 219, b: 178 })
     }
-    assert terminal.cell_style(grid, 0, 0).bg == (terminal.Color.Rgb { r: 0, g: 0, b: 0 })
+    assert terminal.cell_style(grid, 0, 0).bg == .Default
     assert terminal.cell_style(grid, 0, 1).bg == (terminal.Color.Rgb { r: 35, g: 50, b: 40 })
 }
