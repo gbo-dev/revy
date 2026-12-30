@@ -528,7 +528,8 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let count = "$viewed/${s.files.len()}"
     let live = if s.comparison.live { "  watching" } else { "" }
     let pending = if changed > 0 { "  $changed changed" } else { "" }
-    let status = " $state  $count viewed$live$pending  ? help  q quit"
+    let back = if s.comparison.picker { "  Esc status" } else { "" }
+    let status = " $state  $count viewed$live$pending$back  ? help  q quit"
     // Budget the actual path and comparison before spending space on mode hints.
     let path = ui.tokens.str_width_with(s.files[s.file].label, screen.grid.width_method)
     let badge = if s.branch.is_empty() { 0 } else { ui.tokens.str_width_with(s.branch, screen.grid.width_method)+3 }

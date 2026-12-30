@@ -5,6 +5,7 @@ Run `revy` from the directory you want to review. Scroll with `j/k`, jump betwee
 | Command | Comparison |
 | --- | --- |
 | `revy` or `revy @` | HEAD against the working tree |
+| `revy status` | Pick the working tree, a commit or a stack with the keyboard |
 | `revy @~1` | Parent of HEAD against the working tree |
 | `revy main..@` | Two revision endpoints |
 | `revy main...@` | Merge base with main against HEAD |
@@ -21,6 +22,15 @@ PR mode fetches only on launch, updating the local `refs/revy/pr/NUMBER` cache. 
 Git resolves revisions. Working-tree comparisons include non-ignored untracked files. Historical comparisons exclude them and disable editor handoff. Watch mode observes the launch directory recursively and skips Git metadata. Use `r` for changes outside the watched tree or changes to Git references alone. Working-tree comparisons use the requested revision on each Git read.
 
 For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File changes, context expansion and search all use the same resolved commits, even if a branch moves. Press `r` to resolve the original names again. If a name disappears or refresh fails, the previous comparison stays open. Three dots keep Git’s merge-base interpretation.
+
+## Picking commits
+
+Run `revy status` to see the working tree and the latest 256 first-parent commits, newest first. The header shows the current branch and its configured upstream, with Git’s ahead and behind counts. **Unpushed** means the commit is absent from the local upstream reference. Revy does not fetch. Without an upstream, all commits appear under **Recent**.
+
+- Move with `j/k` or the arrows. Use `g/G` for the first or last row. Enter opens the selected comparison.
+- Press Space on a commit, move to the other end of the range and press Enter. Both endpoints are included. Review oldest first with `>` and `<`.
+- Press `/` to filter by subject or hash prefix, then use the arrows and Enter. Filtering leaves intervening commits in a selected range.
+- Esc backs out of the diff to the picker after closing any active prompt, selection or expanded context. In the picker, Esc clears the filter or cancels a range. Press `r` to reload status or `q` to quit.
 
 ## Local data and remote access
 

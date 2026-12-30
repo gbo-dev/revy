@@ -1,11 +1,12 @@
 namespace revy
 
-priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy feedback [REV | A..B | A...B | show REV]\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
+priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy feedback [REV | A..B | A...B | show REV]\n       revy status\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
 
 priv struct Comparison {
     rev: str = "HEAD"
     requested: str = ""
     baseline: str = ""
+    picker: bool = false
     stacked: bool = false
     commits: Vec<str> = []
     index: u64 = 0
@@ -28,6 +29,11 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
             number = false
             continue
         }
+        if arg == "status" && !given && !c.feedback && !c.show && c.pr == 0 {
+            c.picker = true
+            given = true
+            continue
+        }
         if arg == "feedback" && !given && !c.feedback && !c.show && c.pr == 0 { c.feedback = true; continue }
         if arg == "pr" && !given && !c.show && c.pr == 0 { number = true; continue }
         if arg == "--stacked" { c.stacked = true; continue }
@@ -43,6 +49,7 @@ priv fn parse(args: Vec<str>, layout: Layout) -> Option<Comparison> {
         given = true
     }
     let range = c.rev.contains("..")
+    if c.picker && c.live { return .None }
     if c.feedback && (c.live || c.stacked || c.pr > 0) { return .None }
     if number || (c.show && (range || c.stacked || c.pr > 0)) { return .None }
     if c.stacked && (!range || c.rev.contains("...")) { return .None }

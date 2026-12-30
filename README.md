@@ -24,6 +24,7 @@ Run `just install` and add `~/.local/bin` to your PATH. In a Git repository with
 
 ```sh
 revy            # Staged, unstaged and untracked changes against HEAD
+revy status     # Pick the working tree, a commit or a range
 revy --watch    # Follow working-tree edits, even from a clean start
 revy main...@   # Review the current branch from its merge base with main
 ```

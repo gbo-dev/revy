@@ -19,7 +19,7 @@ pub fn main() -> u8 fails { std.sys.IoError } {
                 _ => ?
             }
             match action {
-                .Again => continue,
+                .Again | .Back => continue,
                 .Print => { std.sys.Stdio.write_out(feedback_text(s))?; return 0 }
                 .Quit => { return 0 }
                 .Error => { return 1 }
@@ -31,7 +31,7 @@ pub fn main() -> u8 fails { std.sys.IoError } {
 }
 
 @derive(Copy)
-priv enum Action { Print, Quit, Edit, Error, Again, Clean }
+priv enum Action { Print, Quit, Edit, Error, Again, Clean, Back }
 
 @derive(Copy)
 priv struct Key { code: u32, mods: u8, motion: u32 }
@@ -84,6 +84,7 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
     let program = git_program(mut io)
     if io.cancelled { return .Quit }
     io.git = move program
+    if s.comparison.picker { return status_loop(mut s, mut io) }
     if io.batch {
         let _ = pin_history(mut s.comparison, mut io)?
         let totals = Totals {}
@@ -385,6 +386,10 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             step_commit(mut s, motion == '>', mut io)
             io.last = Frame {}
             continue
+        }
+        if s.comparison.picker && motion == terminal.KEY_ESCAPE && s.anchor == std.u64.MAX &&
+           !s.round && s.search.query.is_empty() && s.context.source.is_empty() && s.refresh_view != .Previous {
+            return .Back
         }
         if s.refresh_view != .Current {
             if motion == terminal.KEY_ESCAPE {
