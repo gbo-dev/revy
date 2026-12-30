@@ -45,7 +45,7 @@ priv fn gorgeous(layout: Layout) -> bool {
 }
 
 // Keep tones in the token cache so switching palettes only repaints visible rows.
-priv fn syntax_ink(tone: syntax.Tone, layout: Layout) -> terminal.Color {
+priv fn syntax_ink(tone: syntax.Tone, layout: Layout, literal: str = "") -> terminal.Color {
     if gorgeous(layout) {
         match tone {
             .Comment => { return .Rgb { r: 102, g: 92, b: 84 } },
@@ -53,7 +53,16 @@ priv fn syntax_ink(tone: syntax.Tone, layout: Layout) -> terminal.Color {
             .Function => { return .Rgb { r: 238, g: 189, b: 53 } },
             .StringLit => { return .Rgb { r: 152, g: 151, b: 26 } },
             .Type | .Info => { return .Rgb { r: 142, g: 192, b: 124 } },
-            .Variable | .Parameter | .Property => { return .Rgb { r: 127, g: 162, b: 172 } },
+            .Number => { return .Rgb { r: 177, g: 98, b: 134 } },
+            .Constant => {
+                // Blood groups booleans with null and named constants.
+                return match literal {
+                    "true" | "false" | "True" | "False" | "TRUE" | "FALSE" => .Rgb { r: 214, g: 93, b: 14 },
+                    _ => .Rgb { r: 212, g: 135, b: 156 }
+                }
+            },
+            .Property => { return .Rgb { r: 69, g: 133, b: 136 } },
+            .Variable | .Parameter => { return .Rgb { r: 127, g: 162, b: 172 } },
             _ => {}
         }
     }
@@ -161,7 +170,9 @@ priv fn paint(mut g: terminal.Grid, x: u64, y: u64, width: u64, text: str,
         }
         if col >= width { break }
         let style = plain(0)
-        style.fg = syntax_ink(t.tone, layout)
+        // Use the entire literal even when the viewport clips its first bytes.
+        let literal = if t.tone == .Constant { text[t.start.to_u64()..end] } else { "" }
+        style.fg = syntax_ink(t.tone, layout, literal)
         style.bg = bg
         let _ = terminal.put_str_range(mut g, x + col, y, width - col, text, start, end, style)
     }
@@ -226,4 +237,22 @@ test "GorgeousBox is the dark default and preserves change backgrounds" {
     }
     assert terminal.cell_style(grid, 0, 0).bg == .Default
     assert terminal.cell_style(grid, 0, 1).bg == (terminal.Color.Rgb { r: 35, g: 50, b: 40 })
+}
+
+test "GorgeousBox distinguishes JSON properties, numbers, booleans and null" {
+    let rows = project("@@ -0,0 +1 @@\n+{\"a\":[42,true,false,null,\"true\"]}\n")
+    let tokens = highlight("values.json", mut rows)
+    let grid = terminal.new_grid(40, 2)
+    let row = rows[0]
+    pane(mut grid, 0, 0, 40, 0, 1, row.right, 2, Words {}, tokens, row.new_colors)
+    assert terminal.cell_style(grid, 1, 0).fg == (terminal.Color.Rgb { r: 69, g: 133, b: 136 })
+    assert terminal.cell_style(grid, 6, 0).fg == (terminal.Color.Rgb { r: 177, g: 98, b: 134 })
+    let orange = terminal.Color.Rgb { r: 214, g: 93, b: 14 }
+    assert terminal.cell_style(grid, 9, 0).fg == orange
+    assert terminal.cell_style(grid, 14, 0).fg == orange
+    assert terminal.cell_style(grid, 20, 0).fg == (terminal.Color.Rgb { r: 212, g: 135, b: 156 })
+    assert terminal.cell_style(grid, 26, 0).fg == syntax_ink(.StringLit, Layout {})
+    pane(mut grid, 0, 1, 40, 0, 1, row.right, 2, Words {}, tokens, row.new_colors, "", 11)
+    assert terminal.cell_text(grid, 1, 1) == "u"
+    assert terminal.cell_style(grid, 1, 1).fg == orange
 }
