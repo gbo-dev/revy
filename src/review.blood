@@ -180,7 +180,7 @@ priv fn load(mut s: Review, file: u64, mut io: Console) needs { std.sys.Process,
     if s.round {
         let id = fingerprint(patch)
         let bits = ""
-        let mark = read_mark(s.dir, s.files[file], id, mut bits) catch {
+        let mark = read_mark(s.dir, s.comparison, s.files[file], id, mut bits) catch {
             std.sys.IoError { .. } => Mark.Unread,
             std.Malformed { .. } => Mark.Unread
         }
@@ -238,7 +238,7 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>, oversized:
         return
     }
     s.patch_id = fingerprint(patch)
-    let mark = read_mark(s.dir, f, s.patch_id, mut s.progress) catch {
+    let mark = read_mark(s.dir, s.comparison, f, s.patch_id, mut s.progress) catch {
         std.sys.IoError { .. } => { s.notice = "Cannot read viewed state"; Mark.Unread },
         std.Malformed { .. } => { s.notice = "Invalid viewed state"; Mark.Unread }
     }

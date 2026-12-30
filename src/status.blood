@@ -152,6 +152,7 @@ priv fn picked(p: Picker, layout: Layout, key: u32) -> Comparison {
     if key == 'w' { return c }
     if key == 'a' {
         c.worktree = false
+        c.baseline = "${p.branch} ${p.upstream}"
         c.requested = "@{u}...${p.ids[0]}"
         return c
     }

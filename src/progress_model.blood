@@ -1,12 +1,13 @@
 namespace revy
 
 // Both paths can have identical patches. A patch ID alone cannot distinguish
-// their progress. The oracle uses two bits per path, independent of disk format.
+// their progress. The oracle uses two bits per revision, independent of disk format.
 @derive(Copy, Eq, Hash)
 priv struct FileProgress {
     revision: bool = false
     saved: bool = false
     bits: u8 = 0
+    archived: u8 = 0
     pending: bool = false
 }
 
@@ -43,18 +44,28 @@ priv fn revision_patch(second: bool) -> str {
     "@@ -1 +1 @@\n-a\n+$value\n@@ -12 +12 @@\n-b\n+c\n"
 }
 
+priv fn model_patch(revision: bool, bits: u8) -> str {
+    let id = fingerprint(revision_patch(revision))
+    match bits { 1 => "$id 10", 2 => "$id 01", _ => id }
+}
+
 priv fn expected_record(f: FileProgress) -> str {
-    if f.bits == 0 { return "" }
-    let id = fingerprint(revision_patch(f.saved))
-    match f.bits { 1 => "$id\n10", 2 => "$id\n01", _ => id }
+    let active = if f.bits == 0 { "" } else { "work ${model_patch(f.saved, f.bits)}" }
+    if f.archived == 0 { return active }
+    let old = "- ${model_patch(!f.saved, f.archived)}"
+    if active.is_empty() { old } else { "$active\n$old" }
+}
+
+priv fn model_bits(f: FileProgress) -> u8 {
+    if f.saved == f.revision { f.bits } else { f.archived }
 }
 
 priv fn expected_mark(f: FileProgress) -> Mark {
-    if f.bits == 0 { .Unread }
-    else if f.pending { .Pending }
-    else if f.saved != f.revision { .Changed }
-    else if f.bits == 3 { .Viewed }
-    else { .Partial }
+    if f.pending { .Pending }
+    else if model_bits(f) == 3 { .Viewed }
+    else if model_bits(f) > 0 { .Partial }
+    else if f.bits != 0 { .Changed }
+    else { .Unread }
 }
 
 priv fn pair_toggle(mut r: Review, action: PairAction) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -89,7 +100,7 @@ priv fn pair_step(s: PairProgress, action: PairAction) -> PairProgress needs { s
             next.active = 0
             for i in 0..2 {
                 r.files[i].mark = .Unread
-                next.files[i].pending = s.files[i].bits != 0
+                next.files[i].pending = s.files[i].bits != 0 || s.files[i].archived != 0
             }
             restore_marks(mut r)?
         }
@@ -113,11 +124,13 @@ priv fn pair_step(s: PairProgress, action: PairAction) -> PairProgress needs { s
         if action == .Second { navigate(mut r, 'J') }
         pair_toggle(mut r, action)?
         let f = s.files[s.active]
-        let current: u8 = if f.saved == f.revision { f.bits } else { 0 }
+        let current = model_bits(f)
         let bits: u8 = if action == .File { if current == 3 { 0 } else { 3 } }
             else if action == .First { current ^ 1 } else { current ^ 2 }
         next.files[s.active].bits = bits
-        next.files[s.active].saved = bits != 0 && f.revision
+        let archived = if f.saved == f.revision { f.archived } else { f.bits }
+        next.files[s.active].archived = archived
+        next.files[s.active].saved = (bits != 0 || archived != 0) && f.revision
         if r.undo.len() != 1 || r.undo[0].path != r.files[s.active].path { next.fault = .Save }
     }
     for i in 0..2 {
@@ -127,7 +140,7 @@ priv fn pair_step(s: PairProgress, action: PairAction) -> PairProgress needs { s
         if r.files[i].mark != expected_mark(f) { next.fault = .Mark }
     }
     let active = next.files[next.active]
-    let progress = if expected_mark(active) != .Partial { "" } else if active.bits == 1 { "10" } else { "01" }
+    let progress = if expected_mark(active) != .Partial { "" } else if model_bits(active) == 1 { "10" } else { "01" }
     if r.progress != progress || r.patch_id != fingerprint(patch) || r.file != next.active { next.fault = .Active }
     next
 }
@@ -167,8 +180,8 @@ test "progress is isolated across paths and revisions even when saves fail" {
     let spec = verify.spec<PairModel, PairProgress, PairAction>(PairModel {})
     let result = spec.try_explore(.{ name: "pair progress" })
     result.verdict.assert_proved()
-    // 14 states per path (two revisions times seven possible records).
+    // 62 states per path (two revisions times 31 possible records).
     // Only the second path can be pending immediately after restart.
-    assert result.space.states_len() == 2*14*14 + 14*12
-    assert result.space.generated_edges() == 560*8
+    assert result.space.states_len() == 2*62*62 + 62*60
+    assert result.space.generated_edges() == 11408*8
 }

@@ -179,7 +179,7 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(master, b"Partial")
         record = next((home / "state").glob("revy/viewed/*/*"))
         partial = record.read_bytes()
-        assert partial.endswith(b"\n10")
+        assert partial.endswith(b" 10")
         os.write(master, b" ")
         read_until(master, b"BETA_SOURCE")
         os.write(master, b"u")

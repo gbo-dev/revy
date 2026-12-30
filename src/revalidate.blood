@@ -73,7 +73,7 @@ priv fn verify_batch(mut s: Review, indices: Vec<u64>, before: Vec<Option<std.sy
     for j in 0..indices.len() {
         let file = s.files[indices[j]]
         let bits = ""
-        marks.push(read_mark(s.dir, file, ids[j].id, mut bits)?)
+        marks.push(read_mark(s.dir, s.comparison, file, ids[j].id, mut bits)?)
     }
     if s.comparison.worktree {
         for j in 0..indices.len() {

@@ -208,9 +208,9 @@ In a file with multiple hunks, the bar beside the active hunk is gray when unrev
 
 Press `u` to undo a mark made with `m`, `v` or Space. Undo returns to the affected file or hunk and restores partial progress, including after marking a whole file viewed. It also rolls back a review checkpoint completed by that mark. Press `u` repeatedly to step back. Notes are independent.
 
-Undo keeps up to 32 changes in memory, with a 4 MiB budget for previous checkpoint text. Refreshing successfully, changing stack commits or quitting clears the history. Revy checks the patch identity and saved record before restoring a mark. A changed record or a different patch blocks undo.
+Undo keeps up to 32 changes in memory, with separate 4 MiB budgets for previous checkpoint text and mark records. Refreshing successfully, changing stack commits or quitting clears the history. Revy checks the patch identity and saved record before restoring a mark. A changed record or a different patch blocks undo.
 
-Hunk marks persist across restarts without a time limit. They belong to the exact file patch. A new patch invalidates partial and complete progress for that file. Other files retain their marks.
+Whole-file and hunk marks persist across restarts. Revy remembers exact patches for each path, keeping the most recently marked versions within 1 MiB per path. Returning to a saved patch restores its progress even if you reviewed it in a different comparison.
 
 Use `o` to skip reviewed hunks without changing any marks. It follows the original hunk boundaries even in expanded context. If only the current hunk remains or all hunks are viewed, the footer says so and the pane stays put. Use `O` to move between files.
 
@@ -220,9 +220,11 @@ After another editing pass, press `r` to refresh the file list and check every s
 
 Revy checks up to 32 tracked paths per Git read. It retries smaller groups above either patch limit and checks renames and untracked files individually. A single oversized patch stays unverified and checking continues with the remaining files. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `r` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup loads only the active patch. Both `r` and its alias `R` load that patch first and then verify saved marks in interruptible batches.
 
-Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. A yellow `!` means the current patch differs from the saved one. Open a file to verify its mark.
+Press `v` to mark the displayed patch viewed or clear its mark everywhere that exact patch appears. A dot means Revy still needs to check saved progress. Once checked, ✓ and ◐ mean an exact whole-file or partial match. A yellow `!` means you marked a different patch in this comparison. Otherwise the file starts unread.
 
-Revy keeps one mark per path across comparisons. For example, reviewing a single commit and then opening **All unpushed** can show a yellow `!` if another commit also touched that file. Refreshing with `r` or `R` rechecks the mark. Press `v` after reviewing the combined patch to replace the saved mark.
+For example, after reviewing a commit, open **All unpushed**. Identical patches keep their marks. A larger combined patch starts unread. Mark it viewed, then add another commit that changes it, and Revy shows `!` in **All unpushed**. The original commit keeps its checkmark. Press `r` or `R` to recheck marks.
+
+Marks from older versions still apply to exact matches. They have no comparison information, so they cannot trigger a change warning on their own.
 
 State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
 

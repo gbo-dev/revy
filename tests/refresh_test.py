@@ -697,3 +697,48 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"r")
         read_until(fd, b"clean")
     print("Status, upstream, worktree, commit search and inclusive stack passed")
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory) / "repo"
+    root.mkdir()
+    git("init", "-q")
+    story = root / "story"
+    for value in ("BASE", "FIRST", "SECOND"):
+        story.write_text(value + "\n")
+        git("add", "story")
+        git("commit", "-qm", value)
+    git("branch", "base", "HEAD~2")
+    git("branch", "--set-upstream-to=base")
+    with viewer(root, "show", "HEAD") as fd:
+        read_until(fd, b"Unread")
+        os.write(fd, b"v")
+        read_until(fd, b"Viewed")
+    with viewer(root, "status") as fd:
+        read_until(fd, b"a all unpushed")
+        os.write(fd, b"a")
+        read_until(fd, b"Unread")
+        os.write(fd, b"R")
+        read_until(fd, b"0 changed  0 partial  1 unread")
+        os.write(fd, b"v")
+        read_until(fd, b"Viewed")
+    # Same patches reached through different comparisons.
+    for args in [("HEAD~1..HEAD",), ("base...HEAD",), ("show", "HEAD")]:
+        with viewer(root, *args) as fd:
+            read_until(fd, b"Viewed")
+    story.write_text("THIRD\n")
+    with viewer(root) as fd:
+        read_until(fd, b"Unread")
+    git("commit", "-qam", "third")
+    with viewer(root, "status") as fd:
+        read_until(fd, b"a all unpushed")
+        os.write(fd, b"a")
+        read_until(fd, b"Changed")
+        os.write(fd, b"v")
+        read_until(fd, b"Viewed")
+        os.write(fd, b"u")
+        read_until(fd, b"Undid review mark")
+        os.write(fd, b"R")
+        read_until(fd, b"1 changed")
+    with viewer(root, "show", "HEAD~1") as fd:
+        read_until(fd, b"Viewed")
+    print("Exact patch reuse, comparison-specific change detection and undo passed")

@@ -108,7 +108,7 @@ priv fn record_patch(mut a: Audit, s: Review, file: File, p: Proof) needs { std.
         a.issues.push("Displayed patch differs  ${file.label}")
     }
     let progress = ""
-    let mark = read_mark(s.dir, file, p.id, mut progress) catch {
+    let mark = read_mark(s.dir, s.comparison, file, p.id, mut progress) catch {
         std.sys.IoError { .. } => Mark.Pending,
         std.Malformed { .. } => Mark.Pending
     }

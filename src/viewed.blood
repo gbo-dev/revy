@@ -34,24 +34,102 @@ priv fn restore_marks(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoErro
     }
 }
 
-priv fn read_mark(dir: str, file: File, id: str, mut progress: str) -> Mark needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    if dir.is_empty() { return .Unread }
-    let path = "$dir/${fingerprint(file.path)}"
-    if !std.sys.Fs.exists(path)? { return .Unread }
-    let saved = std.sys.Fs.read_text(path)?
-    decode_mark(saved, id, mut progress)
+priv const MARK_LIMIT: u64 = 1048576
+
+priv fn read_history(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(path)? { return "" }
+    let info = std.sys.Fs.lstat(path)?
+    if info.kind != .File || info.len > MARK_LIMIT { fail std.sys.io_of(std.os.EINVAL, path) }
+    snapshot_text(path, info.len)?
 }
 
-priv fn decode_mark(saved: str, id: str, mut progress: str) -> Mark {
-    if saved.is_empty() { return .Unread }
-    if saved == id { return .Viewed }
-    if saved.starts_with("$id\n") {
-        let bits = saved[id.len()+1..]
+// A comparison owns change warnings. Exact progress follows the patch across
+// comparisons. Keep symbolic ranges stable as their endpoints advance.
+priv fn mark_scope(c: Comparison) -> str {
+    if c.worktree {
+        if c.rev == "HEAD" || c.rev == "@" { return "work" }
+        return fingerprint("work ${c.rev}")
+    }
+    if c.show { return fingerprint("commit ${c.rev}") }
+    if c.pr > 0 { return fingerprint("pr ${c.pr} ${c.baseline}") }
+    if c.picker { return fingerprint("unpushed ${c.baseline}") }
+    fingerprint("range ${c.requested}")
+}
+
+// Each line is a comparison key, patch ID and optional hunk bits. A dash
+// retains exact progress without making the patch a comparison baseline.
+// Old single-patch records have no comparison information.
+priv fn mark_history(saved: str) -> str {
+    if saved.is_empty() || saved.contains(" ") { return saved.clone() }
+    let at = saved.find("\n") ?? saved.len()
+    if at == saved.len() { return "- $saved" }
+    "- ${saved[0..at]} ${saved[at+1..]}"
+}
+
+// Two comparisons may both have edited the same partial mark. Moving one
+// baseline must not discard the other comparison's change detection.
+priv fn other_scopes(owners: str, scope: str) -> str {
+    if owners == "-" || owners == scope { return "" }
+    if !owners.contains(",") { return owners.clone() }
+    let rest = ""
+    for owner in owners.split(",") {
+        if owner == scope { continue }
+        if !rest.is_empty() { rest.push(",") }
+        rest.push(owner)
+    }
+    rest
+}
+
+priv fn updated_marks(saved: str, scope: str, id: str, mark: Mark, bits: str) -> str {
+    let owners = scope.clone()
+    let history = mark_history(saved).lines()
+    let prior = ""
+    for line in history {
+        let fields = line.split(" ")
+        if fields.len() < 2 { continue }
+        let rest = other_scopes(fields[0], scope)
+        if fields[1] == id {
+            if !rest.is_empty() { owners = "$scope,$rest" }
+            continue
+        }
+        if !prior.is_empty() { prior.push("\n") }
+        prior.push(if rest.is_empty() { "-" } else { rest })
+        prior.push(line[fields[0].len()..])
+    }
+    if mark == .Unread { return prior }
+    let data = if mark == .Partial { "$owners $id $bits" } else { "$owners $id" }
+    // Keep the most recently marked patches within the per-path budget.
+    if data.len() > MARK_LIMIT { data = if mark == .Partial { "$scope $id $bits" } else { "$scope $id" } }
+    for line in prior.lines() {
+        if data.len()+line.len()+1 > MARK_LIMIT { break }
+        data.push("\n")
+        data.push(line)
+    }
+    data
+}
+
+priv fn read_mark(dir: str, c: Comparison, file: File, id: str, mut progress: str) -> Mark needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    if dir.is_empty() { return .Unread }
+    let path = "$dir/${fingerprint(file.path)}"
+    let saved = read_history(path)?
+    decode_mark(saved, mark_scope(c), id, mut progress)
+}
+
+priv fn decode_mark(saved: str, scope: str, id: str, mut progress: str) -> Mark {
+    let fallback = Mark.Unread
+    for line in mark_history(saved).lines() {
+        let fields = line.split(" ")
+        if fields.len() < 2 { continue }
+        for owner in fields[0].split(",") { if owner == scope { fallback = .Changed } }
+        if fields[1] != id { continue }
+        if fields.len() == 2 { return .Viewed }
+        let bits = fields[2]
+        if fields.len() != 3 || bits.is_empty() || bits.len() > PATCH_LINES { return .Changed }
         for i in 0..bits.len() { if bits.byte(i) != '1' && bits.byte(i) != '0' { return .Changed } }
         progress = bits.clone()
         return .Partial
     }
-    .Changed
+    fallback
 }
 
 // The tree describes the latest comparison. A held row belongs to the old patch.
@@ -206,4 +284,27 @@ test "unreviewed hunk motion skips viewed starts and wraps on the held patch" {
         toggle_hunk(mut s)?
         assert shown_mark(s) == .Viewed && s.files[0].mark == .Changed
     }
+}
+
+test "legacy progress matches only its exact patch and survives a new comparison" {
+    let bits = ""
+    assert decode_mark("old", "work", "other", mut bits) == .Unread
+    assert decode_mark("old", "work", "old", mut bits) == .Viewed
+    let history = updated_marks("old\n10", "work", "new", .Viewed, "")
+    assert decode_mark(history, "range", "old", mut bits) == .Partial && bits == "10"
+    assert decode_mark(history, "range", "other", mut bits) == .Unread
+    assert decode_mark(history, "work", "other", mut bits) == .Changed
+}
+
+test "shared partial marks retain independent change warnings" {
+    let bits = ""
+    let first = updated_marks("", "work", "one", .Partial, "10")
+    let both = updated_marks(first, "range", "one", .Viewed, "")
+    let next = updated_marks(both, "range", "two", .Viewed, "")
+    assert decode_mark(next, "work", "three", mut bits) == .Changed
+    assert decode_mark(next, "range", "three", mut bits) == .Changed
+    assert decode_mark(next, "commit", "one", mut bits) == .Viewed
+    let cleared = updated_marks(next, "range", "two", .Unread, "")
+    assert decode_mark(cleared, "range", "two", mut bits) == .Unread
+    assert decode_mark(cleared, "work", "three", mut bits) == .Changed
 }
