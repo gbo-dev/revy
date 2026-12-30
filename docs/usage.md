@@ -136,7 +136,7 @@ Each gutter shows its own source line number. Replacement blocks of up to 24 row
 
 The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `w` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Returning from the editor refreshes the review.
 
-A gutter dot marks the missing side of an addition or deletion. Missing sides and unchanged lines use the terminal background. In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
+A gutter dot marks the missing side of an addition or deletion. Missing sides and unchanged lines use the [configured background](configuration.md). In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
 
 ## Cancelling Git
 
@@ -204,7 +204,7 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
-In a file with multiple hunks, the bar beside the active hunk is violet when unreviewed and green when viewed. Use `J/K` to move between hunks. Press `m` to mark the active hunk viewed and jump to the next unreviewed hunk, wrapping once. Pressing `m` on a green hunk clears just that mark and stays there. The file tree shows ◐ for partial progress and ✓ when the last outstanding hunk is marked. The cursor stays on that final hunk. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
+In a file with multiple hunks, the bar beside the active hunk is gray when unreviewed and green when viewed. Use `J/K` to move between hunks. Press `m` to mark the active hunk viewed and jump to the next unreviewed hunk, wrapping once. Pressing `m` on a green hunk clears just that mark and stays there. The file tree shows ◐ for partial progress and ✓ when the last outstanding hunk is marked. The cursor stays on that final hunk. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
 
 Press `u` to undo a mark made with `m`, `v` or Space. Undo returns to the affected file or hunk and restores partial progress, including after marking a whole file viewed. It also rolls back a review checkpoint completed by that mark. Press `u` repeatedly to step back. Notes are independent.
 
@@ -220,7 +220,9 @@ After another editing pass, press `r` to refresh the file list and check every s
 
 Revy checks up to 32 tracked paths per Git read. It retries smaller groups above either patch limit and checks renames and untracked files individually. A single oversized patch stays unverified and checking continues with the remaining files. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `r` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup loads only the active patch. Both `r` and its alias `R` load that patch first and then verify saved marks in interruptible batches.
 
-Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. An exclamation mark means the patch changed since review. Open a file to verify its mark. To accept an updated patch, press `v` again.
+Press `v` to mark the displayed file viewed or clear the mark. A checkmark means the displayed patch matches the saved version. A dot means a mark exists but its patch has yet to load. A yellow `!` means the current patch differs from the saved one. Open a file to verify its mark.
+
+Revy keeps one mark per path across comparisons. For example, reviewing a single commit and then opening **All unpushed** can show a yellow `!` if another commit also touched that file. Refreshing with `r` or `R` rechecks the mark. Press `v` after reviewing the combined patch to replace the saved mark.
 
 State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
 

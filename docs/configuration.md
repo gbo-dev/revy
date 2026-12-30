@@ -1,6 +1,6 @@
 # Configuration
 
-Revy reads `$XDG_CONFIG_HOME/revy/config` once at startup. When the base is unset, empty or relative, it uses `~/.config/revy/config`. The file is optional. These are the defaults.
+Revy reads `$XDG_CONFIG_HOME/revy/config` once at startup. When the base is unset, empty or relative, it uses `~/.config/revy/config`. The file is optional. Copy [config.example](../config.example) to that path to start with these defaults.
 
 ```ini
 file_width = auto
@@ -9,6 +9,7 @@ old_percent = 50
 compact_folders = true
 wrap = false
 theme = dark
+solid_background = false
 syntax_theme = gorgeousbox
 borders = false
 ```
@@ -18,7 +19,8 @@ borders = false
 - `old_percent` assigns 20 to 80 percent of the remaining width to the old pane. The new pane gets the rest. A non-default split takes precedence over the 40-column target when at least 88 columns remain for the diff.
 - `compact_folders` displays chains of single-child directories as one expandable row.
 - `wrap` enables soft wrapping. Use `--wrap` at launch or press `w` to toggle wrapping during review.
-- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override it at launch. The surrounding UI inherits the terminal background.
+- `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override it at launch.
+- `solid_background` defaults to `false` so Revy inherits the terminal background. Set it to `true` to paint the entire screen pure black (`#000000`) in dark mode or white (`#ffffff`) in light mode while preserving diff highlights. Window-wide opacity and monochrome terminals can override this.
 - `syntax_theme` defaults to `gorgeousbox`, which pairs GorgeousBox dark with Revy light. Choose `revy` for the original dark and light palettes or `terminal` for ANSI syntax colors. Press `T` to cycle through syntax themes for this session. Light mode cycles between Revy and Terminal because GorgeousBox shares the Revy light palette.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
@@ -26,7 +28,7 @@ Use one setting per line. Comments start with `#`. Invalid settings, unreadable 
 
 ## GorgeousBox
 
-The dark source pane uses warm white (`#ebdbb2`) on black (`#000000`). Comments use `#665c54`, keywords `#fb4934`, functions `#eebd35`, strings `#98971a`, types `#8ec07c` and variables, parameters and properties `#7fa2ac`. Numbers and constants retain Revy’s amber.
+The dark source pane uses warm white (`#ebdbb2`) on the configured background. Comments use `#665c54`, keywords `#fb4934`, functions `#eebd35`, strings `#98971a`, types `#8ec07c` and variables, parameters and properties `#7fa2ac`. Numbers and constants retain Revy’s amber.
 
 ## External editor
 

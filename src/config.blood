@@ -10,6 +10,7 @@ priv struct Layout {
     old_percent: u64 = 50
     borders: bool = false
     light: bool = false
+    solid_background: bool = false
     palette: Palette = .GorgeousBox
     wrap: bool = false
     compact_folders: bool = true
@@ -70,9 +71,10 @@ priv fn settings(text: str) -> Option<Layout> {
                 "terminal" => .Terminal,
                 _ => { return .None }
             }
-        } else if key == "borders" || key == "compact_folders" || key == "wrap" {
+        } else if key == "borders" || key == "compact_folders" || key == "wrap" || key == "solid_background" {
             if value != "true" && value != "false" { return .None }
             if key == "borders" { layout.borders = value == "true" }
+            else if key == "solid_background" { layout.solid_background = value == "true" }
             else if key == "wrap" { layout.wrap = value == "true" }
             else { layout.compact_folders = value == "true" }
         } else { return .None }
@@ -151,4 +153,28 @@ test "cycling syntax themes keeps the configured background" {
         assert cycle_palette(mut layout) == expected
         assert layout.light
     }
+}
+
+test "solid background fills blank and text cells while preserving diff colors" {
+    let .Some(layout) = settings("solid_background=true") else { assert false; return }
+    assert background(Layout {}) == .Default
+    assert settings("solid_background=maybe").is_none()
+    let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Dark, 20, 4)
+    terminal.clear(mut screen.grid)
+    put(mut screen.grid, 0, 0, 10, "text", plain(3))
+    let diff = plain(2)
+    diff.bg = .Rgb { r: 40, g: 85, b: 55 }
+    put(mut screen.grid, 0, 1, 10, "added", diff)
+    paint_background(mut screen.grid, background(layout), true)
+    assert terminal.cell_style(screen.grid, 0, 0).fg == plain(3).fg
+    assert terminal.cell_style(screen.grid, 0, 0).bg == (terminal.Color.Rgb { r: 0, g: 0, b: 0 })
+    assert terminal.cell_style(screen.grid, 19, 3).bg == background(layout)
+    assert terminal.cell_style(screen.grid, 0, 1).bg == diff.bg
+    let _ = screen.present(1)
+    terminal.clear(mut screen.grid)
+    paint_background(mut screen.grid, background(layout), false)
+    assert terminal.cell_style(screen.grid, 0, 1).bg == background(layout)
+    assert terminal.cell_style(screen.grid, 19, 3).bg == background(layout)
+    layout.light = true
+    assert background(layout) == (terminal.Color.Rgb { r: 255, g: 255, b: 255 })
 }

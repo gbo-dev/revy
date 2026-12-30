@@ -42,6 +42,7 @@ priv struct Console {
     opened: bool = false
     git: str = "git"
     screen: terminal.Screen
+    background: terminal.Color = .Default
     last: Frame = Frame {}
     rev: u64 = 0
     keys: Vec<Key> = []
@@ -68,7 +69,29 @@ priv fn activate(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanu
     io.host.is_tty()
 }
 
+priv fn background(layout: Layout) -> terminal.Color {
+    if !layout.solid_background { return .Default }
+    if layout.light { .Rgb { r: 255, g: 255, b: 255 } } else { .Rgb { r: 0, g: 0, b: 0 } }
+}
+
+// Apply the base color after drawing so blank cells and overlays share it.
+// The high half of lane B holds the background. Zero means terminal default.
+priv fn paint_background(mut g: terminal.Grid, bg: terminal.Color, full: bool) {
+    if bg == .Default { return }
+    let fill = terminal.pack_cell_b(.Default, bg)
+    for row in 0..g.rows {
+        if full { terminal.mark_row_damaged(mut g, row) }
+        else if !terminal.is_row_damaged(g, row) { continue }
+        let colors = std.buf.slice_mut<u64>(mut g.next_b, row*g.cols, (row+1)*g.cols)
+        for color in mut colors {
+            if color >> 32 == 0 { color = color | fill }
+        }
+    }
+}
+
 priv fn present(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+    let full = io.screen.drawn.is_none()
+    paint_background(mut io.screen.grid, io.background, full)
     io.rev += 1
     let n = io.screen.present(io.rev)
     io.host.show(mut io.screen, n)
@@ -78,7 +101,7 @@ priv fn present(mut io: Console) -> bool needs { std.os.Libc, std.os.ExitCleanup
 priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     // Borrow descriptors for discovery without changing the caller's terminal.
     let screen = terminal.Screen.from_caps(terminal.caps_from_env(), if s.comparison.layout.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, 1, 1)
-    let io = Console { batch: s.comparison.feedback, host: terminal.Host.from_fds(0, 1), screen: move screen }
+    let io = Console { background: background(s.comparison.layout), batch: s.comparison.feedback, host: terminal.Host.from_fds(0, 1), screen: move screen }
     defer close_console(move io)
     if s.comparison.live && !activate(mut io) { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     let program = git_program(mut io)
