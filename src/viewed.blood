@@ -71,23 +71,29 @@ priv fn toggle_viewed(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoErro
     leave_since(mut s)
 }
 
+priv fn hunk_viewed(s: Review, h: u64) -> bool {
+    if h == 0 { return false }
+    let mark = shown_mark(s)
+    mark == .Viewed || (mark == .Partial && h <= s.progress.len() && s.progress.byte(h-1) == '1')
+}
+
 // A partial mark lives in the same atomic record as a whole-file mark.
 // Its bit positions only have meaning for this exact condensed patch.
-priv fn toggle_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn mark_hunk(mut s: Review) needs { std.sys.Fs } fails { std.sys.IoError } {
     let h = s.rows[s.cursor].hunk
     if h == 0 || s.rows[s.cursor].extra { s.notice = "No hunk here"; return }
     if s.dir.is_empty() { s.notice = "Set HOME or XDG_STATE_HOME to save progress"; return }
-    let mark = shown_mark(s)
-    let bits = ""
-    let done: u64 = 0
-    for i in 0..s.hunks {
-        let on = mark == .Viewed || (i < s.progress.len() && s.progress.byte(i) == '1')
-        if on != (i + 1 == h) { bits.push("1"); done += 1 }
-        else { bits.push("0") }
+    if !hunk_viewed(s, h) {
+        let bits = ""
+        let complete = true
+        for i in 0..s.hunks {
+            if i + 1 == h || hunk_viewed(s, i + 1) { bits.push("1") }
+            else { bits.push("0"); complete = false }
+        }
+        save_progress(mut s, if complete { .Viewed } else { .Partial }, bits, h)?
+        if complete { return }
     }
-    let next: Mark = if done == 0 { .Unread } else if done == s.hunks { .Viewed } else { .Partial }
-    save_progress(mut s, next, bits, h)?
-    if h < s.hunks { navigate(mut s, 'J') }
+    next_unreviewed_hunk(mut s)
 }
 
 test "partial hunk progress promotes to viewed and invalidates on replacement" {
@@ -96,14 +102,17 @@ test "partial hunk progress promotes to viewed and invalidates on replacement" {
         let patch = "@@ -1 +1 @@\n-x\n+y\n@@ -12 +12 @@\n-z\n+w\n"
         let s = Review { files: [move file], dir: "/state" }
         display_patch(mut s, patch, project(patch))
-        toggle_hunk(mut s)?
+        mark_hunk(mut s)?
         assert s.cursor == 1 && s.files[0].mark == .Partial
         display_patch(mut s, patch, project(patch))
         assert s.progress == "10"
-        navigate(mut s, 'J')
-        toggle_hunk(mut s)?
+        // Reopening starts at the already marked first hunk.
+        mark_hunk(mut s)?
+        assert s.cursor == 1 && s.progress == "10" && s.undo.len() == 1
+        mark_hunk(mut s)?
         assert s.files[0].mark == .Viewed
-        toggle_hunk(mut s)?
+        mark_hunk(mut s)?
+        assert shown_mark(s) == .Viewed && s.undo.len() == 2
         display_patch(mut s, "changed", project(patch))
         assert s.progress.is_empty() && s.files[0].mark == .Changed
     }
@@ -145,7 +154,7 @@ test "hunk marks on a held snapshot cannot acknowledge its replacement" {
         display_patch(mut s, patch, project(patch))
         s.update = .Changed
         s.files[0].mark = .Changed
-        toggle_hunk(mut s)?
+        mark_hunk(mut s)?
         assert shown_mark(s) == .Partial && s.files[0].mark == .Changed
         display_patch(mut s, "replacement", project(patch))
         assert s.update == .Current && shown_mark(s) == .Changed
@@ -166,7 +175,9 @@ priv fn next_unreviewed_hunk(mut s: Review) {
         if !s.rows[i].hunk_start { continue }
         let h = s.rows[i].hunk
         if h == current { continue }
-        if mark == .Partial && h <= s.progress.len() && s.progress.byte(h-1) == '1' { continue }
+        if hunk_viewed(s, h) { continue }
+        s.search.hit_row = std.u64.MAX
+        s.pending_g = false
         s.cursor = i
         s.top = i
         return
@@ -181,7 +192,7 @@ test "unreviewed hunk motion skips viewed starts and wraps on the held patch" {
         let s = Review { files: [move file], dir: "/state" }
         display_patch(mut s, patch, project(patch))
         navigate(mut s, 'J')
-        toggle_hunk(mut s)?
+        mark_hunk(mut s)?
         s.update = .Changed
         s.held_mark = .Partial
         s.files[0].mark = .Changed
@@ -192,5 +203,9 @@ test "unreviewed hunk motion skips viewed starts and wraps on the held patch" {
         next_unreviewed_hunk(mut s)
         assert s.cursor == 3 && s.top == 3 && s.progress == "010"
         assert shown_mark(s) == .Partial && s.files[0].mark == .Changed
+        mark_hunk(mut s)?
+        assert s.cursor == 0 && s.progress == "011"
+        mark_hunk(mut s)?
+        assert shown_mark(s) == .Viewed && s.files[0].mark == .Changed
     }
 }

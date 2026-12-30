@@ -131,7 +131,10 @@ exec "$REAL_GIT" "$@"
         read_until(fd, b"All files viewed")
     with viewer() as fd:
         os.write(fd, b"\x0am")
-        read_until(fd, b"Hunk v")
+        read_until(fd, b"All hunks viewed")
+        # Clear the file explicitly, then mark only its first hunk.
+        os.write(fd, b"vm")
+        read_until(fd, b"Partial")
     log.write_text("")
     with viewer() as fd:
         os.write(fd, b"r")

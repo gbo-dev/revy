@@ -331,6 +331,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     if wrapped { s.wrap.top = top; s.top = s.wrap.lines[top].row }
     else { s.top = top }
     let hunk = if s.rows[s.cursor].extra { 0 } else { s.rows[s.cursor].hunk }
+    if s.original.rows.is_empty() && hunk_viewed(s, hunk) { rail = plain(2) }
     let same_layout = last.cols == w && last.rows == h && last.sidebar == sidebar
     let same_target = last.footer_hunk == hunk || s.hunks < 2
     let stationary = same_layout && same_target && last.top == top
@@ -514,7 +515,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let state = match s.files[s.file].mark {
         .Viewed => "Viewed",
         .Changed => "Changed",
-        .Partial => if hunk > 0 && hunk <= s.progress.len() && s.progress.byte(hunk-1) == '1' { "Hunk viewed" } else { "Partial" },
+        .Partial => if hunk_viewed(s, hunk) { "Hunk viewed" } else { "Partial" },
         _ => "Unread"
     }
     let mode = if s.context.full { "Full" } else if !s.context.source.is_empty() { "Local" } else { "Hunks" }
@@ -790,10 +791,13 @@ test "active hunk rail follows m even when both hunks fit on screen" {
         assert terminal.cell_text(screen.grid, 3, 1) == " "
         assert terminal.cell_style(screen.grid, 0, 1).fg == (terminal.Color.Rgb { r: 184, g: 157, b: 245 })
         let _ = screen.present(1)
-        toggle_hunk(mut s)?
+        mark_hunk(mut s)?
         draw(mut s, mut screen, mut frame)
         assert s.progress == "10"
         assert terminal.cell_text(screen.grid, 0, 1) != "▎" && terminal.cell_text(screen.grid, 0, 3) == "▎"
+        navigate(mut s, 'K')
+        draw(mut s, mut screen, mut frame)
+        assert terminal.cell_style(screen.grid, 0, 1).fg == plain(2).fg
     }
 }
 
