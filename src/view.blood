@@ -560,13 +560,13 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
     }
     let entries: Vec<str> = if !s.help_all && !s.help_search { [
         "Navigation", "j/k  scroll", "h/l  pan", "gg/G top/end", "/    search", "J/K  jump changes", "Ctrl+j/Ctrl+k files", "f    find file", "n/N  next/previous", "a    full file",
-        "", "Review", "Space mark & next", "v    toggle viewed", "m    mark hunk", "u    undo mark", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
+        "", "Review", "Space mark & next", "v    toggle viewed", "m    toggle hunk", "u    undo mark", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
     ] } else { [
         "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/Ctrl+u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/Ctrl+k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
         "", "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed", "u    undo mark",
-        "m    mark hunk", "i/I  note/browse", "b    feedback",
+        "m    toggle hunk", "i/I  note/browse", "b    feedback",
         "", "Actions", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh & check", "F    final check", "?    shortcuts", "q    quit",
         "", "Context", "a    full file", "Enter expand", "Esc  collapse",
@@ -791,7 +791,7 @@ test "active hunk rail follows m even when both hunks fit on screen" {
         assert terminal.cell_text(screen.grid, 3, 1) == " "
         assert terminal.cell_style(screen.grid, 0, 1).fg == (terminal.Color.Rgb { r: 184, g: 157, b: 245 })
         let _ = screen.present(1)
-        mark_hunk(mut s)?
+        toggle_hunk(mut s)?
         draw(mut s, mut screen, mut frame)
         assert s.progress == "10"
         assert terminal.cell_text(screen.grid, 0, 1) != "▎" && terminal.cell_text(screen.grid, 0, 3) == "▎"

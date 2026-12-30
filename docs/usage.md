@@ -61,7 +61,7 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | O | Visit the next unreviewed file without marking the current one |
 | o | Jump to the next unreviewed hunk in the displayed file, wrapping once |
 | u | Undo the last hunk or file mark |
-| m | Mark the current hunk viewed and jump to the next unreviewed hunk. |
+| m | Mark and jump to the next unreviewed hunk, or unmark and stay. |
 | d | Switch between the full comparison and the latest review round |
 | v | Toggle viewed status for the displayed patch |
 | r | Refresh and verify all saved marks in the comparison |
@@ -191,7 +191,7 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
-In a file with multiple hunks, the bar beside the active hunk is violet when unreviewed and green when viewed. Use `J/K` to move between hunks. Press `m` to mark the active hunk viewed and jump to the next unreviewed hunk, wrapping once. Pressing `m` on a viewed hunk skips it and preserves its mark. The file tree shows ◐ for partial progress and ✓ when the last outstanding hunk is marked. The cursor stays on that final hunk. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
+In a file with multiple hunks, the bar beside the active hunk is violet when unreviewed and green when viewed. Use `J/K` to move between hunks. Press `m` to mark the active hunk viewed and jump to the next unreviewed hunk, wrapping once. Pressing `m` on a green hunk clears just that mark and stays there. The file tree shows ◐ for partial progress and ✓ when the last outstanding hunk is marked. The cursor stays on that final hunk. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
 
 Press `u` to undo a mark made with `m`, `v` or Space. Undo returns to the affected file or hunk and restores partial progress, including after marking a whole file viewed. It also rolls back a review checkpoint completed by that mark. Press `u` repeatedly to step back. Notes are independent.
 

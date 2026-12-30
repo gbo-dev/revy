@@ -527,7 +527,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             continue
         }
         if motion == 'm' && !s.sidebar_active {
-            mark_hunk(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save hunk progress" } }
+            toggle_hunk(mut s) catch { std.sys.IoError { .. } => { s.notice = "Cannot save hunk progress" } }
             io.last = Frame {}
             continue
         }
