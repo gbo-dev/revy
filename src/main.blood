@@ -1,6 +1,6 @@
 namespace revy
 
-pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
+pub fn main() -> u8 fails { std.sys.IoError } {
     provide { std.sys.Host, std.sys.FsSys, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
         let args = std.os.args()
         if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
@@ -10,7 +10,15 @@ pub fn main() -> u8 fails { std.sys.IoError, std.sys.Nonzero } {
         let .Some(comparison) = parse(args, read_layout()) else { std.sys.Stdio.eprintln(HELP); return 2 }
         let s = Review { files: [], comparison: move comparison, dir: state_dir() }
         loop {
-            match interact(mut s)? {
+            let action = interact(mut s) catch {
+                std.sys.Nonzero { .. } => {
+                    let rev = terminal.sanitize_visible(s.comparison.rev)
+                    std.sys.Stdio.eprintln("revy: Git could not load '$rev'. Check the repository and revision. See revy --help.")
+                    return 1
+                },
+                _ => ?
+            }
+            match action {
                 .Again => continue,
                 .Print => { std.sys.Stdio.write_out(feedback_text(s))?; return 0 }
                 .Quit => { return 0 }
@@ -125,7 +133,11 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
     if s.comparison.pr > 0 || s.comparison.stacked {
         prepare_history(mut s.comparison, mut io) catch {
             std.sys.IoError { .. } => { if io.cancelled { return .Quit }; std.sys.Stdio.eprintln("Cannot read Git history"); return .Error },
-            std.sys.Nonzero { .. } => { std.sys.Stdio.eprintln("Cannot resolve review. Check the revision, origin and PR number."); return .Error }
+            std.sys.Nonzero { output } => {
+                if s.comparison.stacked { fail std.sys.Nonzero { output: move output } }
+                std.sys.Stdio.eprintln("Cannot resolve review. Check the revision, origin and PR number.")
+                return .Error
+            }
         }
         if s.comparison.stacked && s.comparison.commits.is_empty() { return .Clean }
         if s.comparison.commits.len() > 256 { std.sys.Stdio.eprintln("Choose a range of at most 256 commits"); return .Error }

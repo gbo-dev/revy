@@ -50,6 +50,12 @@ with tempfile.TemporaryDirectory() as directory:
         file.write_text(text + "\n")
         git("add", ".")
         git("commit", "-qm", text)
+    for args in [("statasdasd",), ("show", "missing"), ("missing..@",),
+                 ("--stacked", "missing..@"), ("feedback", "missing")]:
+        bad = subprocess.run([EXE, *args], cwd=root, capture_output=True, timeout=3)
+        assert bad.returncode == 1 and not bad.stdout, bad
+        assert args[-1].encode() in bad.stderr and b"revy --help" in bad.stderr, bad
+        assert b"blood failure" not in bad.stderr, bad
     clean = subprocess.run([EXE], cwd=root, capture_output=True, check=True)
     assert clean.stdout == b"No changes\n", clean
     master, slave = pty.openpty()
