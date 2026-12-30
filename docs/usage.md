@@ -25,9 +25,11 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 
 ## Picking commits
 
-Run `revy status` to see the working tree and the latest 256 first-parent commits, newest first. The header shows the current branch and its configured upstream, with Git’s ahead and behind counts. **Unpushed** means the commit is absent from the local upstream reference. Revy does not fetch. Without an upstream, all commits appear under **Recent**.
+Run `revy status` to see the working tree and the latest 256 first-parent commits, newest first. The picker uses about half the terminal height and highlights subject prefixes like `view:` and `feat(cli):`. The header shows the current branch and its configured upstream, with Git’s ahead and behind counts. **Unpushed** means the commit is absent from the local upstream reference. Revy does not fetch. Without an upstream, all commits appear under **Recent**.
 
 - Move with `j/k` or the arrows. Use `g/G` for the first or last row. Enter opens the selected comparison.
+- Press `w` to open the working tree from any row.
+- Press `a` to review all unpushed commits in one combined diff, even beyond the 256 listed. It compares the merge base with the displayed tip, excluding working-tree edits and upstream-only changes.
 - Press Space on a commit, move to the other end of the range and press Enter. Both endpoints are included. Review oldest first with `>` and `<`.
 - Press `/` to filter by subject or hash prefix, then use the arrows and Enter. Filtering leaves intervening commits in a selected range.
 - Esc backs out of the diff to the picker after closing any active prompt, selection or expanded context. In the picker, Esc clears the filter or cancels a range. Press `r` to reload status or `q` to quit.
@@ -62,7 +64,8 @@ Viewed marks store patch fingerprints. Notes contain the plain text you type. Bo
 | Ctrl+j / Ctrl+k | Next / previous file |
 | / | Find text in the diff |
 | n / N | Next / previous matching row across files |
-| s | Open or close the scope overview |
+| s | Open status outside watch mode. Esc returns to the current review before you choose a comparison. |
+| S | Open or close the scope overview |
 | f or Ctrl+p | Fuzzy find a changed file |
 | Esc | Cancel a prompt, Git read or scan, or collapse context and clear search highlights |
 | Tab or z | Toggle the file sidebar on wide terminals |
@@ -83,11 +86,11 @@ The diff has focus at startup. Press `1` to browse the tree with `j/k` and fold 
 
 ## Scope overview
 
-Press `s` to see which parts of the project changed. Each path appears once under Source, Tests, Dependencies, Configuration, Migrations, Infrastructure, Docs or Other. Revy uses filename and directory conventions. For example, `src/parser_test.go` goes under Tests and `.github/workflows/build.yml` goes under Infrastructure. Unrecognized paths stay visible in Other.
+Press `S` to see which parts of the project changed. Each path appears once under Source, Tests, Dependencies, Configuration, Migrations, Infrastructure, Docs or Other. Revy uses filename and directory conventions. For example, `src/parser_test.go` goes under Tests and `.github/workflows/build.yml` goes under Infrastructure. Unrecognized paths stay visible in Other.
 
 - Use `j/k` or the arrow keys to select a group. `g/G` jump to the first or last item.
 - Press Enter to browse the group, then Enter on a file to open its diff. At 108 columns or wider the selected group’s files also appear beside the summary.
-- Esc returns to the groups, then closes the overview. Press `s` at either level to return directly to the patch.
+- Esc returns to the groups, then closes the overview. Press `S` at either level to return directly to the patch.
 
 The summary shows file counts, new and deleted files, verified viewed counts and line totals as space allows. The file list shows Git status, review marks and per-file line counts. A tilde marks incomplete counts. Binary files contribute no lines.
 

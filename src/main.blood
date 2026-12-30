@@ -160,6 +160,11 @@ priv fn interact(mut s: Review) -> Action needs { std.sys.Host, std.os.Libc, std
     if !activate(mut io) { std.sys.Stdio.eprintln("A terminal is required"); return .Error }
     loop {
         let action = turn(mut s, mut io, 0)
+        if action is .Back {
+            let result = status_loop(mut s, mut io)
+            if result is .Again { io.last = Frame {}; continue }
+            return result
+        }
         if action is .Again { continue }
         return action
     }
@@ -387,6 +392,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             io.last = Frame {}
             continue
         }
+        if motion == 's' && !s.comparison.live { return .Back }
         if s.comparison.picker && motion == terminal.KEY_ESCAPE && s.anchor == std.u64.MAX &&
            !s.round && s.search.query.is_empty() && s.context.source.is_empty() && s.refresh_view != .Previous {
             return .Back
@@ -407,7 +413,7 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
             let _ = scroll_key(mut s, code, mods, motion, mut io)
             continue
         }
-        if motion == 's' {
+        if motion == 'S' {
             s.search.scope = build_scope(s.files)
             s.search.prompt = .Scope
             io.last = Frame {}

@@ -5,7 +5,7 @@
 ## Review a change
 
 1. **Choose a comparison.** Run `revy` for local edits or `revy show` for the latest commit. See [comparison commands](usage.md#reviewing-git-changes) for branches, stacks and pull requests.
-2. **Find a starting point.** Press `s` for the [scope overview](usage.md#scope-overview), `f` to find a file or `/` to [search across patches](usage.md#finding-changes).
+2. **Find a starting point.** Press `S` for the [scope overview](usage.md#scope-overview), `f` to find a file or `/` to [search across patches](usage.md#finding-changes).
 3. **Read and annotate.** Scroll with `j/k`, jump between hunks with `J/K` and press Enter for [more context](usage.md#context). Press `i` to [leave a note](usage.md#local-notes) and `b` to [copy or print feedback](usage.md#review-feedback).
 4. **Save progress.** Mark a hunk with `m` or a file with Space. Press `u` to undo a mark. [Saved marks](usage.md#viewed-files) apply to the exact patch and survive a restart.
 5. **Check the result.** Press `F` for a [read-only report](usage.md#final-review-check). If files changed, refresh with `r` and press `O` to visit the next unreviewed file.

@@ -97,7 +97,7 @@ priv fn scope_key(mut s: Review, key: u32, mut io: Console) needs { std.sys.Proc
     let count = s.search.scope.groups.len()
     let back = key == terminal.KEY_ESCAPE || key == 'h' || key == terminal.KEY_LEFT
     if back && browsing { s.search.scope.browsing = false; return }
-    if key == 's' || back {
+    if key == 'S' || back {
         s.search.prompt = .Closed
         s.search.scope = Scope {}
         return
@@ -123,9 +123,28 @@ priv fn scope_key(mut s: Review, key: u32, mut io: Console) needs { std.sys.Proc
     else if group != at { s.search.scope.group = at; s.search.scope.item = 0 }
 }
 
-priv fn scope_lines(t: Totals) -> str {
+// The parent totals bound both columns, so scrolling never moves the digits.
+priv fn scope_delta(mut g: terminal.Grid, x: u64, y: u64, t: Totals, added: u64, removed: u64) {
+    let plus = "+${t.added}"
+    let minus = "-${t.removed}"
+    let end = x+added
+    if t.partial { put(mut g, end-plus.len()-1, y, 1, "~", plain(8)) }
+    put(mut g, end-plus.len(), y, plus.len(), plus, plain(2))
+    put(mut g, end+1+removed-minus.len(), y, minus.len(), minus, plain(1))
+}
+
+priv fn scope_title(mut g: terminal.Grid, y: u64, width: u64, label: str, t: Totals, suffix: str, style: terminal.Style) {
     let flag = if t.partial { "~" } else { "" }
-    "$flag+${t.added} -${t.removed}"
+    let prefix = "$label  $flag"
+    let plus = "+${t.added}"
+    let minus = "-${t.removed}"
+    put(mut g, 1, y, width-1, prefix, style)
+    let x = 1+prefix.len()
+    if x < width { put(mut g, x, y, width-x, plus, pen(2, style.attr)) }
+    let next = x+plus.len()+1
+    if next < width { put(mut g, next, y, width-next, minus, pen(1, style.attr)) }
+    let tail = next+minus.len()
+    if tail < width { put(mut g, tail, y, width-tail, suffix, style) }
 }
 
 priv fn file_count(count: u64) -> str {
@@ -133,9 +152,17 @@ priv fn file_count(count: u64) -> str {
 }
 
 priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64) {
-    let full = width >= 55
+    let added: u64 = 0
+    let removed: u64 = 0
+    for group in scope.groups {
+        let t = group.lines
+        added = std.num.max(added, "+${t.added}".len() + (if t.partial { 1 } else { 0 }))
+        removed = std.num.max(removed, "-${t.removed}".len())
+    }
+    let columns = added+1+removed
+    let full = width >= 55 && width >= 45+columns
     let header = if full { "Category         Files   New  Del  Viewed  Lines" }
-                 else if width >= 26 { "Category         Files  Lines" } else { "Category" }
+                 else if width >= 26+columns { "Category         Files  Lines" } else { "Category" }
     put(mut g, 2, 1, width-2, header, plain(8))
     let start = std.num.max(height, scope.group+1)-height
     for i in start..std.num.min(start+height, scope.groups.len()) {
@@ -152,16 +179,22 @@ priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64
             let _ = terminal.put_u64(mut g, 35, y, 8, group.viewed, plain(0))
         }
         let x: u64 = if full { 45 } else { 26 }
-        if width > x { put(mut g, x, y, width-x, scope_lines(group.lines), plain(0)) }
+        if width >= x+columns { scope_delta(mut g, x, y, group.lines, added, removed) }
     }
 }
 
 priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height: u64) {
     let scope = s.search.scope
     let group = scope.groups[scope.group]
-    let title = if x > 0 { "${group.name}  ${file_count(group.files.len())}" }
-                else { "${group.name}  ${scope_lines(group.lines)}  ${group.created} new  ${group.deleted} deleted" }
-    put(mut g, x+1, 1, width-1, title, plain(6))
+    if x > 0 {
+        put(mut g, x+1, 1, width-1, "${group.name}  ${file_count(group.files.len())}", plain(6))
+    } else {
+        scope_title(mut g, 1, width, group.name, group.lines, "  ${group.created} new  ${group.deleted} deleted", plain(6))
+    }
+    let added = "+${group.lines.added}".len()
+    let removed = "-${group.lines.removed}".len()
+    let columns = std.num.max(6, added+1+removed)
+    let reserve = if width >= columns+16 { columns+2 } else { 0 }
     let start = std.num.max(height, scope.item+1)-height
     for i in start..std.num.min(start+height, group.files.len()) {
         let f = s.files[group.files[i]]
@@ -172,10 +205,12 @@ priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height:
         let mark = match f.mark { .Viewed => "✓", .Partial => "◐", .Pending => "·", .Changed | .Oversized => "!", .Unread => " " }
         put(mut g, x+1, y, 1, mark, plain(6))
         put(mut g, x+3, y, 1, f.status, plain(if f.status == "A" { 2 } else if f.status == "D" { 1 } else { 3 }))
-        let stat = if f.binary { "binary" } else if f.lines.partial { "~" } else { scope_lines(f.lines) }
-        let reserve = if width >= stat.len()+16 { stat.len()+2 } else { 0 }
         let _ = put_path(mut g, x+5, y, width-6-reserve, f.label, style)
-        if reserve > 0 { put(mut g, x+width-reserve, y, stat.len(), stat, plain(8)) }
+        if reserve == 0 { continue }
+        let edge = x+width-2
+        if f.binary { put(mut g, edge-6, y, 6, "binary", plain(8)) }
+        else if f.lines.partial { put(mut g, edge-1, y, 1, "~", plain(8)) }
+        else { scope_delta(mut g, edge-added-1-removed, y, f.lines, added, removed) }
     }
 }
 
@@ -184,8 +219,7 @@ priv fn draw_scope(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
     let split: u64 = if w >= 108 { 62 } else { 0 }
     let partial = if s.totals.partial { "  ~ incomplete line counts" } else { "" }
     let moves = if scope.renamed > 0 { "  ${scope.renamed} renamed" } else { "" }
-    let title = "Scope  ${file_count(scope.count)}  ${scope_lines(s.totals)}$moves$partial"
-    put(mut g, 1, 0, w-1, title, pen(6, terminal.ATTR_BOLD))
+    scope_title(mut g, 0, w, "Scope  ${file_count(scope.count)}", s.totals, "$moves$partial", pen(6, terminal.ATTR_BOLD))
     if scope.count == 0 { put(mut g, 1, 1, w-1, "No current changes", plain(8)) }
     else if h == 3 {
         let group = scope.groups[scope.group]
@@ -197,7 +231,7 @@ priv fn draw_scope(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
         }
         if split > 0 || scope.browsing { scope_files(mut g, s, split, w-split, h-3) }
     }
-    let hint = if scope.browsing { "Enter open  Esc groups  j/k move  s close" } else { "Enter files  Esc close  j/k move" }
+    let hint = if scope.browsing { "Enter open  Esc groups  j/k move  S close" } else { "Enter files  Esc close  j/k move" }
     put(mut g, 1, h-1, w-1, hint, plain(6))
 }
 
@@ -229,4 +263,30 @@ test "scope preserves file indices, partial counts and verified marks without a 
     assert tests.files[0] == 0 && tests.files[1] == 2
     assert tests.deleted == 1 && tests.created == 1 && tests.viewed == 1
     assert tests.lines.partial && tests.lines.removed == 3
+}
+
+test "scope aligns signed line counts across groups and keeps colors while scrolling" {
+    let scope = Scope { groups: [
+        Group { name: "Source", lines: Totals { added: 833, removed: 17 } },
+        Group { name: "Tests", lines: Totals { added: 25, removed: 1 } },
+        Group { name: "Docs", lines: Totals { added: 4, removed: 1, partial: true } }
+    ] }
+    for width in [40u64, 62] {
+        let screen = terminal.Screen.from_caps(terminal.caps_for("xterm", "", .None, .None), ui.tokens.Theme.Dark, 62, 6)
+        let x: u64 = if width == 62 { 45 } else { 26 }
+        scope.group = 0
+        scope_groups(mut screen.grid, scope, width, 3)
+        assert terminal.cell_text(screen.grid, x, 2) == "+"
+        assert terminal.cell_text(screen.grid, x+1, 3) == "+"
+        assert terminal.cell_text(screen.grid, x+1, 4) == "~"
+        for y in 2..5 {
+            assert terminal.cell_style(screen.grid, x+3, y).fg == plain(2).fg
+            assert terminal.cell_style(screen.grid, x+7, y).fg == plain(1).fg
+        }
+        scope.group = 2
+        terminal.clear(mut screen.grid)
+        scope_groups(mut screen.grid, scope, width, 1)
+        assert terminal.cell_text(screen.grid, x+3, 2) == "4"
+        assert terminal.cell_text(screen.grid, x+7, 2) == "1"
+    }
 }

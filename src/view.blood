@@ -528,7 +528,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let count = "$viewed/${s.files.len()}"
     let live = if s.comparison.live { "  watching" } else { "" }
     let pending = if changed > 0 { "  $changed changed" } else { "" }
-    let back = if s.comparison.picker { "  Esc status" } else { "" }
+    let back = if s.comparison.picker { "  Esc status" } else if s.comparison.worktree && !s.comparison.live { "  s status" } else { "" }
     let status = " $state  $count viewed$live$pending$back  ? help  q quit"
     // Budget the actual path and comparison before spending space on mode hints.
     let path = ui.tokens.str_width_with(s.files[s.file].label, screen.grid.width_method)
@@ -559,6 +559,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         let colors = std.buf.slice_mut<u64>(mut g.next_b, row*g.cols, (row+1)*g.cols)
         for color in mut colors { color = shade }
     }
+    let status_key = if s.comparison.live { "" } else { "s    status" }
     let entries: Vec<str> = if !s.help_all && !s.help_search { [
         "Navigation", "j/k  scroll", "h/l  pan", "gg/G top/end", "/    search", "J/K  jump changes", "Ctrl+j/Ctrl+k files", "f    find file", "n/N  next/previous", "a    full file",
         "", "Review", "Space mark & next", "v    toggle viewed", "m    toggle hunk", "u    undo mark", "O    next unviewed", "d    review round", "r    refresh", "i    line note", "b    feedback", "q    quit"
@@ -566,7 +567,7 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         "Navigation", "j/k  scroll", "h/l  pan", "Ctrl+d/Ctrl+u half page", "gg/G top/end",
         "J/K  jump hunks", "Ctrl+j/Ctrl+k files", "< >  stack commits", "f    find file",
         "/    search", "n/N  next/previous",
-        "", "Review", "d    review round", "s    scope", "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed", "u    undo mark",
+        "", "Review", "d    review round", "S    scope", status_key, "Space mark & next", "o    unviewed hunk", "O    unviewed file", "v    toggle viewed", "u    undo mark",
         "m    toggle hunk", "i/I  note/browse", "b    feedback",
         "", "Actions", "e    edit", "V    select lines", "y    copy/path",
         "r    refresh & check", "F    final check", "?    shortcuts", "q    quit",

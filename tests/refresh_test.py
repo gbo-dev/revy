@@ -474,7 +474,7 @@ with tempfile.TemporaryDirectory() as directory:
     for width in [80, 120]:
         with viewer(root, width=width) as fd:
             read_until(fd, b"q quit")
-            os.write(fd, b"s")
+            os.write(fd, b"S")
             report = read_until(fd, b"Esc close")
             assert b"Scope  5 files  ~+4 -2" in report, report
             assert b"Source" in report and b"Tests" in report and b"Dependencies" in report
@@ -484,7 +484,7 @@ with tempfile.TemporaryDirectory() as directory:
             assert b"new_test.go" in paths and b"app_test.go" in paths, paths
             os.write(fd, b"j\r")
             read_until(fd, b"ADDED_TEST")
-            os.write(fd, b"s")
+            os.write(fd, b"S")
             read_until(fd, b"Esc close")
             os.write(fd, b"\x1b")
             read_until(fd, b"ADDED_TEST")
@@ -506,10 +506,10 @@ with tempfile.TemporaryDirectory() as directory:
     with viewer(root) as fd:
         frame = read_until(fd, b"q quit")
         assert b"Renamed without content changes" in frame and "old.go → a.go".encode() in frame, frame
-        os.write(fd, b"s")
+        os.write(fd, b"S")
         report = read_until(fd, b"Esc close")
         assert b"Scope  2 files  +1 -1  2 renamed" in report and b"other.go" in report, report
-        os.write(fd, b"s ")
+        os.write(fd, b"S ")
         read_until(fd, b"edited in transit")
         os.write(fd, b"a")
         read_until(fd, b"line 29")
@@ -563,7 +563,7 @@ with tempfile.TemporaryDirectory() as directory:
     git("add", "-A")
     with viewer(root) as fd:
         read_until(fd, b"q quit")
-        os.write(fd, b"s")
+        os.write(fd, b"S")
         report = read_until(fd, b"Esc close")
         assert b"Scope  403 files  +402 -402  1 renamed" in report, report
     print("Large inventories retain exact moves and unmatched paths")
@@ -623,7 +623,7 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"Working tree")
         os.write(fd, b"\r")
         read_until(fd, b"No commits yet")
-    for subject in ["first match", "middle", "last match"]:
+    for subject in ["first match", "feat(ui)!: middle", "last match"]:
         (root / "story").write_text(subject.upper() + "\n")
         git("add", "story")
         git("commit", "-qm", subject)
@@ -642,12 +642,36 @@ with tempfile.TemporaryDirectory() as directory:
         read_until(fd, b"Esc cancel")
         os.write(fd, b"\x1b")
         read_until(fd, b"q quit")
+    with viewer(root, "status", height=10) as fd:
+        frame = read_until(fd, b"q quit")
+        assert b"feat(ui)!: middle" in frame and b"first match" not in frame
+        os.write(fd, b"G")
+        read_until(fd, b"first match")
     git("branch", "base", "HEAD~2")
     git("branch", "--set-upstream-to=base")
     (root / "story").write_text("LOCAL EDIT\n")
+    with viewer(root) as fd:
+        read_until(fd, b"s status")
+        os.write(fd, b"s")
+        read_until(fd, b"w worktree")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"LOCAL EDIT")
+        os.write(fd, b"s")
+        read_until(fd, b"w worktree")
+        os.write(fd, b"w")
+        read_until(fd, b"LOCAL EDIT")
+        os.write(fd, b"\x1b")
+        read_until(fd, b"w worktree")
     with viewer(root, "status") as fd:
         frame = read_until(fd, b"q quit")
         assert b"Unpushed" in frame and b"+2 -0" in frame and b"1 tracked" in frame
+        assert b"a all unpushed" in frame
+        os.write(fd, b"a")
+        diff = read_until(fd, b"Esc status")
+        assert b"FIRST MATCH" in diff and b"LAST MATCH" in diff
+        assert b"LOCAL EDIT" not in diff and b"MIDDLE" not in diff
+        os.write(fd, b"\x1b")
+        read_until(fd, b"Space range")
         os.write(fd, b"\r")
         read_until(fd, b"LAST MATCH")
         os.write(fd, b"\x1b")
