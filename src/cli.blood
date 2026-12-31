@@ -1,6 +1,7 @@
 namespace revy
 
-priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy feedback [REV | A..B | A...B | show REV]\n       revy status\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
+priv const VERSION: str = "0.1.0"
+priv const HELP: str = "Usage: revy [--watch] [--borders] [--wrap] [--light | --dark] [REV | A..B | A...B]\n       revy [--borders] [--wrap] [--light | --dark] show [REV]\n       revy feedback [REV | A..B | A...B | show REV]\n       revy --version\n       revy status\n       revy --stacked A..B\n       revy pr NUMBER [BASE]\n\nCompare a revision (default @ = HEAD) with the working tree, including untracked files.\nUse r to refresh, ? for keys and q to quit.\n"
 
 priv struct Comparison {
     rev: str = "HEAD"
