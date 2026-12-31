@@ -41,7 +41,7 @@ Consider bounded idle verification only if the explicit check leaves too much wa
 
 ## Safety and performance
 
-Preserve the [local review pipeline](adr/local-review.md). Keep literal Git paths, disabled external diff and text conversion, escaped terminal controls, explicit editor handoff, atomic viewed marks and recovery to the last usable review. Keep source text out of persisted progress fingerprints.
+Preserve the [local review pipeline](architecture.md). Keep literal Git paths, disabled external diff and text conversion, escaped terminal controls, explicit editor handoff, atomic viewed marks and recovery to the last usable review. Keep source text out of persisted progress fingerprints.
 
 ## Limitations
 

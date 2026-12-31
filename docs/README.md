@@ -1,6 +1,6 @@
 # Revy documentation
 
-[Build and install Revy](installation.md) · [Commands and shortcuts](usage.md) · [Configure the viewer](configuration.md)
+[Build and install Revy](installation.md) · [Commands and shortcuts](usage.md) · [Configure the viewer](configuration.md) · [Glossary](glossary.md)
 
 ## Review a change
 
@@ -18,10 +18,14 @@ To compare successive edits, finish marking all files viewed and keep Revy open.
 
 ## Development
 
-Start with [contributing](../CONTRIBUTING.md). The [requirements](requirements.md) describe performance measurements and verification coverage. The [plan](plan.md) collects proposals for future work.
+Start with [contributing](../CONTRIBUTING.md) and the [architecture overview](architecture.md). The [requirements](requirements.md) describe performance measurements and verification coverage. The [plan](plan.md) collects proposals for future work.
 
 | Decision | Consequence |
 | --- | --- |
-| [Local review pipeline](adr/local-review.md) | Load one patch at a time and keep source coordinates independent of screen layout. |
-| [Go highlighting](adr/go.md) | Recognize Go syntax without a Go runtime dependency. |
+| [Git CLI](adr/git-cli.md) | Use Git to discover changes and read patches on demand. |
+| [Patch projection](adr/patch-projection.md) | Keep source coordinates independent of screen layout. |
+| [Rename detection](adr/rename-detection.md) | Navigate by destination and verify both paths. |
+| [Review state](adr/review-state.md) | Reuse marks for identical patches across comparisons. |
+| [Live refresh](adr/live-refresh.md) | Keep the open patch stable during edits. |
+| [Go highlighting](adr/go-highlighting.md) | Recognize Go syntax without a Go runtime dependency. |
 | [Language choice](adr/language.md) | Build with Blood and revisit the choice against explicit criteria. |
