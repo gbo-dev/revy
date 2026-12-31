@@ -322,10 +322,10 @@ with tempfile.TemporaryDirectory() as directory:
         frame = read_until(fd, b"q quit")
         assert b"STACK_ONE" in frame and b"1/2" in frame
         os.write(fd, b">")
-        # The terminal may reuse the unchanged STACK_ prefix.
-        assert b"TWO" in read_until(fd, b"2/2")
+        # A partial repaint can reuse both the STACK_ prefix and the /2 suffix.
+        read_until(fd, b"TWO")
         os.write(fd, b"<")
-        read_until(fd, b"1/2")
+        read_until(fd, b"stack base")
     git("remote", "add", "origin", str(root))
     git("update-ref", "refs/pull/42/head", "HEAD")
     with viewer(root, "pr", "42", "stack-base") as fd:
@@ -635,7 +635,7 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(fd, b"j /match\x1b[B\r")
         read_until(fd, b"1/3 ")
         os.write(fd, b">")
-        read_until(fd, b"2/3 ")
+        read_until(fd, b"MIDDLE")
         os.write(fd, b"\x1b")
         read_until(fd, b"Range 3")
         os.write(fd, b"\x1b")

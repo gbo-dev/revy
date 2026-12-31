@@ -37,7 +37,8 @@ def watch_edits(root, fd, pid, files):
     held = read_until(fd, b"File updated", strip_styles=True)
     assert b"EDIT_" not in held, held[-200:]
     os.write(fd, b"r")
-    assert b"EDIT_19" in read_until(fd, b"64 unread", strip_styles=True)
+    # A pending watch event can replace the refresh summary before repaint.
+    read_until(fd, b"EDIT_19", strip_styles=True)
     after, resident = sample(pid)
     print(f"20 atomic saves plus refresh in {time.perf_counter() - start:.2f} s, "
           f"CPU {after - before:.1f} ms, RSS {resident:.2f} MiB")
