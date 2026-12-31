@@ -8,3 +8,4 @@ theme = dark
 solid_background = false
 syntax_theme = gorgeousbox
 borders = false
+header_margin = false

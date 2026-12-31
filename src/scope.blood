@@ -151,7 +151,7 @@ priv fn file_count(count: u64) -> str {
     if count == 1 { "1 file" } else { "$count files" }
 }
 
-priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64) {
+priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64, gap: u64 = 0) {
     let added: u64 = 0
     let removed: u64 = 0
     for group in scope.groups {
@@ -163,11 +163,11 @@ priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64
     let full = width >= 55 && width >= 45+columns
     let header = if full { "Category         Files   New  Del  Viewed  Lines" }
                  else if width >= 26+columns { "Category         Files  Lines" } else { "Category" }
-    put(mut g, 2, 1, width-2, header, plain(8))
+    put(mut g, 2, 1+gap, width-2, header, plain(8))
     let start = std.num.max(height, scope.group+1)-height
     for i in start..std.num.min(start+height, scope.groups.len()) {
         let group = scope.groups[i]
-        let y = 2+i-start
+        let y = 2+gap+i-start
         let style = if i == scope.group { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
         if i == scope.group { put(mut g, 0, y, 1, "›", plain(6)) }
         put(mut g, 2, y, 15, group.name, style)
@@ -183,13 +183,13 @@ priv fn scope_groups(mut g: terminal.Grid, scope: Scope, width: u64, height: u64
     }
 }
 
-priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height: u64) {
+priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height: u64, gap: u64 = 0) {
     let scope = s.search.scope
     let group = scope.groups[scope.group]
     if x > 0 {
-        put(mut g, x+1, 1, width-1, "${group.name}  ${file_count(group.files.len())}", plain(6))
+        put(mut g, x+1, 1+gap, width-1, "${group.name}  ${file_count(group.files.len())}", plain(6))
     } else {
-        scope_title(mut g, 1, width, group.name, group.lines, "  ${group.created} new  ${group.deleted} deleted", plain(6))
+        scope_title(mut g, 1+gap, width, group.name, group.lines, "  ${group.created} new  ${group.deleted} deleted", plain(6))
     }
     let added = "+${group.lines.added}".len()
     let removed = "-${group.lines.removed}".len()
@@ -198,7 +198,7 @@ priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height:
     let start = std.num.max(height, scope.item+1)-height
     for i in start..std.num.min(start+height, group.files.len()) {
         let f = s.files[group.files[i]]
-        let y = 2+i-start
+        let y = 2+gap+i-start
         let selected = scope.browsing && i == scope.item
         let style = if selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
         if selected { put(mut g, x, y, 1, "›", plain(6)) }
@@ -216,20 +216,21 @@ priv fn scope_files(mut g: terminal.Grid, s: Review, x: u64, width: u64, height:
 
 priv fn draw_scope(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
     let scope = s.search.scope
+    let gap = header_gap(s.comparison.layout, h-1)
     let split: u64 = if w >= 108 { 62 } else { 0 }
     let partial = if s.totals.partial { "  ~ incomplete line counts" } else { "" }
     let moves = if scope.renamed > 0 { "  ${scope.renamed} renamed" } else { "" }
     scope_title(mut g, 0, w, "Scope  ${file_count(scope.count)}", s.totals, "$moves$partial", pen(6, terminal.ATTR_BOLD))
-    if scope.count == 0 { put(mut g, 1, 1, w-1, "No current changes", plain(8)) }
+    if scope.count == 0 { put(mut g, 1, 1+gap, w-1, "No current changes", plain(8)) }
     else if h == 3 {
         let group = scope.groups[scope.group]
         let label = if scope.browsing { s.files[group.files[scope.item]].label } else { group.name }
         let _ = put_path(mut g, 1, 1, w-2, label, pen(6, terminal.ATTR_REVERSE))
     } else {
         if split > 0 || !scope.browsing {
-            scope_groups(mut g, scope, if split > 0 { split } else { w }, h-3)
+            scope_groups(mut g, scope, if split > 0 { split } else { w }, h-3-gap, gap)
         }
-        if split > 0 || scope.browsing { scope_files(mut g, s, split, w-split, h-3) }
+        if split > 0 || scope.browsing { scope_files(mut g, s, split, w-split, h-3-gap, gap) }
     }
     let hint = if scope.browsing { "Enter open  Esc groups  j/k move  S close" } else { "Enter files  Esc close  j/k move" }
     put(mut g, 1, h-1, w-1, hint, plain(6))

@@ -159,14 +159,14 @@ priv fn tree_motion(mut s: Review, down: bool, mut io: Console) needs { std.sys.
 }
 
 priv fn draw_tree(mut g: terminal.Grid, mut t: Tree, files: Vec<File>, current: u64,
-                  focused: bool, width: u64, height: u64, edge: u64, round: bool) {
+                  focused: bool, width: u64, height: u64, edge: u64, round: bool, first_row: u64 = 1) {
     if t.selected < t.top { t.top = t.selected }
     if t.selected >= t.top + height { t.top = t.selected + 1 - height }
     if t.visible.len() <= height { t.top = 0 }
     else { t.top = std.num.min(t.top, t.visible.len() - height) }
     for i in t.top..std.num.min(t.top + height, t.visible.len()) {
         let n = t.nodes[t.visible[i]]
-        let y = i - t.top + 1
+        let y = i - t.top + first_row
         let x = std.num.min(edge + 2 * n.depth, width / 3)
         let selected = i == t.selected
         let style = if selected { pen(if focused { 6 } else { 8 }, terminal.ATTR_REVERSE) }

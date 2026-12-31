@@ -132,8 +132,9 @@ priv fn draw_feedback(mut g: terminal.Grid, s: Review, w: u64, h: u64) {
     let count: u64 = 0
     for item in data.items { if item.included { count += 1 } }
     put(mut g, 1, 0, w-1, "Feedback  $count/${data.items.len()} selected", pen(6, terminal.ATTR_BOLD))
-    let start: u64 = if data.stale > 0 && h >= 5 { 2 } else { 1 }
-    if start == 2 { put(mut g, 1, 1, w-1, data.warning, plain(3)) }
+    let warning = data.stale > 0 && h >= 5
+    let start = 1 + header_gap(s.comparison.layout, if warning { h-2 } else { h-1 })
+    if warning { put(mut g, 1, start, w-1, data.warning, plain(3)); start += 1 }
     let bottom = h-1
     let height = bottom-start
     // Fit as many preceding notes as possible while keeping the active one visible.

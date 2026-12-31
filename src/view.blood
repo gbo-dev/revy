@@ -9,6 +9,13 @@ priv fn plain(color: u8) -> terminal.Style {
     pen(color, terminal.Attr { bits: 0 })
 }
 
+priv fn hunk_style(viewed: bool, gray: u8) -> terminal.Style {
+    if viewed { return plain(2) }
+    let style = plain(0)
+    style.fg = .Rgb { r: gray, g: gray, b: gray }
+    style
+}
+
 priv fn put(mut grid: terminal.Grid, x: u64, y: u64, width: u64, text: str, style: terminal.Style) {
     let _ = terminal.put_str_clipped(mut grid, x, y, width, text, style)
 }
@@ -118,8 +125,18 @@ priv struct Frame {
     footer_hunk: u64 = std.u64.MAX
 }
 
-priv fn pane_height(h: u64, borders: bool) -> u64 {
-    if borders && h >= 4 { h - 3 } else { h - 2 }
+// Reserve a content row even on the smallest usable screens.
+priv fn header_gap(layout: Layout, h: u64) -> u64 {
+    if layout.header_margin && h >= 4 { 1 } else { 0 }
+}
+
+priv fn pane_edge(layout: Layout, h: u64) -> u64 {
+    if layout.borders && h >= 4 { 1 } else { 0 }
+}
+
+priv fn pane_height(h: u64, layout: Layout) -> u64 {
+    let rows = h - pane_edge(layout, h)
+    rows - 2 - header_gap(layout, rows)
 }
 
 priv fn outline(mut g: terminal.Grid, w: u64, bottom: u64, sidebar: u64, mid: u64) {
@@ -131,6 +148,9 @@ priv fn outline(mut g: terminal.Grid, w: u64, bottom: u64, sidebar: u64, mid: u6
         for x in [sidebar, mid] {
             if x > 0 && x < w { put(mut g, x, y, 1, if y == 0 { "┬" } else { "┴" }, line) }
         }
+    }
+    for x in [sidebar, mid, w-1] {
+        if x < w { put(mut g, x, 1, 1, "│", line) }
     }
     for y in 1..bottom { put(mut g, 0, y, 1, "│", line) }
 }
@@ -198,6 +218,8 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let w = screen.cols.to_u64()
     let h = screen.rows.to_u64()
     if h < 3 || w < 20 { terminal.clear(mut screen.grid); last = Frame {}; return }
+    let gap = header_gap(s.comparison.layout, h)
+    let body = h-2-gap
     if s.search.prompt == .Feedback {
         terminal.clear(mut screen.grid)
         draw_feedback(mut screen.grid, s, w, h)
@@ -213,10 +235,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     if s.search.prompt == .Report {
         terminal.clear(mut screen.grid)
         let count = s.search.report.len()
-        s.search.selected = std.num.min(s.search.selected, std.num.max(count, h-2) - (h-2))
+        s.search.selected = std.num.min(s.search.selected, std.num.max(count, body) - body)
         put(mut screen.grid, 1, 0, w-1, "Final review check", pen(6, terminal.ATTR_BOLD))
-        for i in s.search.selected..std.num.min(count, s.search.selected+h-2) {
-            let _ = terminal.put_str_fit(mut screen.grid, 1, i-s.search.selected+1, w-2, s.search.report[i], plain(0), .Middle)
+        for i in s.search.selected..std.num.min(count, s.search.selected+body) {
+            let _ = terminal.put_str_fit(mut screen.grid, 1, i-s.search.selected+1+gap, w-2, s.search.report[i], plain(0), .Middle)
         }
         put(mut screen.grid, 1, h-1, w-1, "Esc close  j/k scroll  q quit", plain(6))
         last = Frame {}
@@ -229,7 +251,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         let hint = if s.refresh_view == .Clean { "Esc previous patch" }
             else if s.comparison.stacked { "< > commits" } else { "" }
         put(mut screen.grid, 1, 0, w-1, if s.notice.is_empty() { title } else { s.notice }, pen(6, terminal.ATTR_BOLD))
-        put(mut screen.grid, 1, 1, w-1, hint, plain(0))
+        put(mut screen.grid, 1, 1+gap, w-1, hint, plain(0))
         put(mut screen.grid, 1, h-1, w-1, "r refresh  q quit", plain(6))
         last = Frame { cols: w, rows: h }
         return
@@ -237,11 +259,11 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     if s.search.prompt == .Notes {
         terminal.clear(mut screen.grid)
         put(mut screen.grid, 1, 0, w-1, "Local notes   ${s.files[s.file].label}", plain(6))
-        let first = std.num.max(h-2, s.search.selected+1) - (h-2)
-        for i in first..std.num.min(first+h-2, s.search.notes.len()) {
+        let first = std.num.max(body, s.search.selected+1) - body
+        for i in first..std.num.min(first+body, s.search.notes.len()) {
             let style = if i == s.search.selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
             let note = s.search.notes[i]
-            put(mut screen.grid, 1, i-first+1, w-2, "${location(note.old, note.line)}  ${note.text}", style)
+            put(mut screen.grid, 1, i-first+1+gap, w-2, "${location(note.old, note.line)}  ${note.text}", style)
         }
         put(mut screen.grid, 1, h-1, w-1, "j/k move   Enter jump   i edit   Esc close", plain(6))
         last = Frame { cols: w, rows: h }
@@ -251,12 +273,12 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
         terminal.clear(mut screen.grid)
         let count = s.search.choices.len()
         let selected = s.search.selected
-        let height = h - 2
+        let height = body
         let first = if selected >= height { selected + 1 - height } else { 0 }
         put(mut screen.grid, 1, 0, w - 1, "Files  $count   › ${s.search.input}▏", pen(6, terminal.ATTR_BOLD))
-        if count == 0 { put(mut screen.grid, 3, 1, w - 3, "No matching files", plain(3)) }
+        if count == 0 { put(mut screen.grid, 3, 1+gap, w - 3, "No matching files", plain(3)) }
         for i in first..std.num.min(first + height, count) {
-            let y = i - first + 1
+            let y = i - first + 1 + gap
             let file = s.search.choices[i].file
             let style = if i == selected { pen(6, terminal.ATTR_REVERSE) } else { plain(0) }
             if i == selected { put(mut screen.grid, 1, y, 1, "›", plain(6)) }
@@ -278,11 +300,10 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     let gutter: u64 = if narrow > s.gutter + 9 { s.gutter } else { 0 }
     let accent = pen(6, terminal.ATTR_BOLD)
     let bar = match s.comparison.layout.bar_eighths { 1 => "▏", 4 => "▌", _ => "▎" }
-    let rail = plain(0)
-    rail.fg = if s.comparison.layout.light { .Rgb { r: 96, g: 96, b: 96 } } else { .Rgb { r: 160, g: 160, b: 160 } }
     let mark = pen(6, terminal.ATTR_REVERSE)
-    let height = pane_height(h, s.comparison.layout.borders)
-    let edge: u64 = if height == h - 3 { 1 } else { 0 }
+    let height = pane_height(h, s.comparison.layout)
+    let edge = pane_edge(s.comparison.layout, h)
+    let first_row = h - height - edge - 1
     let lw = mid - sidebar - (if panel == ']' { 0 } else if mid == w { edge * 2 } else { edge })
     let rw = w - mid - (if mid == w { 0 } else { edge * 2 })
     let inset = if gutter == 0 { 0 } else { gutter + 1 }
@@ -331,7 +352,8 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
     if wrapped { s.wrap.top = top; s.top = s.wrap.lines[top].row }
     else { s.top = top }
     let hunk = if s.rows[s.cursor].extra { 0 } else { s.rows[s.cursor].hunk }
-    if s.original.rows.is_empty() && hunk_viewed(s, hunk) { rail = plain(2) }
+    let viewed = s.original.rows.is_empty() && hunk_viewed(s, hunk)
+    let rail = hunk_style(viewed, if s.comparison.layout.light { 80 } else { 88 })
     let same_layout = last.cols == w && last.rows == h && last.sidebar == sidebar
     let same_target = last.footer_hunk == hunk || s.hunks < 2
     let stationary = same_layout && same_target && last.top == top
@@ -357,7 +379,7 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
                 put(mut screen.grid, x, 0, plus.len(), plus, plain(2))
                 put(mut screen.grid, x + plus.len() + 1, 0, minus.len(), minus, plain(1))
             }
-            draw_tree(mut screen.grid, mut s.tree, s.files, s.file, s.sidebar_active, sidebar, height, edge, s.round)
+            draw_tree(mut screen.grid, mut s.tree, s.files, s.file, s.sidebar_active, sidebar, height, edge, s.round, first_row)
         }
         let title = if s.sidebar_active { plain(8) } else { accent }
         if panel != ']' { put(mut screen.grid, sidebar + edge, 0, mid - sidebar - 1, heading, title) }
@@ -375,19 +397,20 @@ priv fn draw(mut s: Review, mut screen: terminal.Screen, mut last: Frame) {
                 if stop > start+badge.len() {
                     let badge_x = stop-badge.len()
                     end = badge_x - std.num.min(2, badge_x-start)
-                    put(mut screen.grid, badge_x, 0, badge.len(), badge, rail)
+                    let counter = hunk_style(viewed, if s.comparison.layout.light { 96 } else { 160 })
+                    put(mut screen.grid, badge_x, 0, badge.len(), badge, counter)
                 }
             }
             let _ = terminal.put_str_fit(mut screen.grid, start, 0, end-start, section(s, hunk), plain(8), .Right)
         }
     }
     for i in 0..height {
-        let y = i + 1
+        let y = i + first_row
         if stationary { break }
         // Reuse every overlapping diff row. The sidebar stays fixed.
         let index = top + i
         if same_layout && same_target && index >= old_top && index < old_top + height {
-            let from = (index - old_top + 1) * w + sidebar
+            let from = (index - old_top + first_row) * w + sidebar
             let end = from + w - sidebar
             let _ = terminal.put_lanes(mut screen.grid, y, sidebar,
                 std.buf.slice<u64>(screen.grid.front_a, from, end),
@@ -591,12 +614,13 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
     // Keep the search prompt stationary as matches narrow.
     let rows = (lines.len()+cols-1)/cols
     let capacity = (count+cols-1)/cols
-    let pad: u64 = if h >= capacity+4 { 1 } else { 0 }
-    let visible = std.num.min(h-2, capacity)
+    let gap = header_gap(s.comparison.layout, h)
+    let pad: u64 = if h >= capacity+4+gap { 1 } else { 0 }
+    let visible = std.num.min(h-2-gap, capacity)
     let x = (w-width)/2
-    let y = (h-visible-2)/2
+    let y = (h-visible-2-gap)/2
     s.help_top = std.num.min(s.help_top, std.num.max(rows, visible)-visible)
-    terminal.clear_rect(mut g, ui.tokens.Area.new(x.to_u16(), (y-pad).to_u16(), width.to_u16(), (visible+2+2*pad).to_u16()), plain(0))
+    terminal.clear_rect(mut g, ui.tokens.Area.new(x.to_u16(), (y-pad).to_u16(), width.to_u16(), (visible+2+gap+2*pad).to_u16()), plain(0))
     let heading = pen(6, terminal.ATTR_REVERSE)
     let title = if s.help_search { "/ ${s.help_query}_" } else if s.help_all { "All shortcuts" } else { "Keybindings" }
     put(mut g, x+inset, y, width-2*inset, title, heading)
@@ -605,13 +629,13 @@ priv fn draw_help(mut g: terminal.Grid, mut s: Review, w: u64, h: u64) {
         if row < s.help_top || row >= s.help_top + visible { continue }
         let line = lines[i]
         let group = !line.contains(" ")
-        put(mut g, x+inset+(i/rows)*(width/cols), y+1+row-s.help_top, width/cols-2*inset, line, if group { pen(6, terminal.ATTR_BOLD) } else { plain(0) })
+        put(mut g, x+inset+(i/rows)*(width/cols), y+1+gap+row-s.help_top, width/cols-2*inset, line, if group { pen(6, terminal.ATTR_BOLD) } else { plain(0) })
     }
     let hint = if s.help_all { "Tab compact" } else { "Tab more" }
     let footer = if s.help_search { "Esc back   ↑/↓ scroll" }
         else if width >= 58 { "$hint    / search    j/k scroll    ? close" }
         else if width >= 36 { "$hint  / search  ? close" } else { "/ search   ? close" }
-    put(mut g, x+inset, y+visible+1, width-2*inset, footer, heading)
+    put(mut g, x+inset, y+visible+1+gap, width-2*inset, footer, heading)
 }
 
 test "emphasis excludes the diff sign and shared code" {
@@ -625,26 +649,29 @@ test "emphasis excludes the diff sign and shared code" {
 }
 
 test "scrolling in either direction matches a fresh render of the same selection" {
-    let patch = "@@ -1,7 +1,7 @@\n one\n-old\n+new\n 三\n four\n five\n six\n seven\n"
-    let file = File { path: "x", label: "x", fresh: false }
-    let s = Review { files: [move file], rows: project(patch) }
-    let caps = terminal.caps_for("xterm", "", .None, .None)
-    let screen = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
-    let frame = Frame {}
-    let cursors: Vec<u64> = [0, 3, 4, 5, 6, 3, 2, 0]
-    for i in 0..cursors.len() {
-        s.cursor = cursors[i]
-        draw(mut s, mut screen, mut frame)
-        let fresh = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
-        let blank = Frame {}
-        draw(mut s, mut fresh, mut blank)
-        for y in 0..6 {
-            for x in 0..110 {
-                assert terminal.cell_text(screen.grid, x, y) == terminal.cell_text(fresh.grid, x, y)
-                assert terminal.cell_style(screen.grid, x, y) == terminal.cell_style(fresh.grid, x, y)
+    for margin in [false, true] {
+        let patch = "@@ -1,7 +1,7 @@\n one\n-old\n+new\n 三\n four\n five\n six\n seven\n"
+        let file = File { path: "x", label: "x", fresh: false }
+        let s = Review { files: [move file], rows: project(patch) }
+        s.comparison.layout.header_margin = margin
+        let caps = terminal.caps_for("xterm", "", .None, .None)
+        let screen = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
+        let frame = Frame {}
+        let cursors: Vec<u64> = [0, 3, 4, 5, 6, 3, 2, 0]
+        for i in 0..cursors.len() {
+            s.cursor = cursors[i]
+            draw(mut s, mut screen, mut frame)
+            let fresh = terminal.Screen.from_caps(caps, ui.tokens.Theme.Dark, 110, 6)
+            let blank = Frame {}
+            draw(mut s, mut fresh, mut blank)
+            for y in 0..6 {
+                for x in 0..110 {
+                    assert terminal.cell_text(screen.grid, x, y) == terminal.cell_text(fresh.grid, x, y)
+                    assert terminal.cell_style(screen.grid, x, y) == terminal.cell_style(fresh.grid, x, y)
+                }
             }
+            let _ = screen.present(i + 1)
         }
-        let _ = screen.present(i + 1)
     }
 }
 
@@ -791,7 +818,7 @@ test "active hunk rail follows m even when both hunks fit on screen" {
         assert terminal.cell_text(screen.grid, 0, 1) == "▎" && terminal.cell_text(screen.grid, 0, 3) != "▎"
         assert terminal.cell_text(screen.grid, 48, 1) == "▎"
         assert terminal.cell_text(screen.grid, 3, 1) == " "
-        assert terminal.cell_style(screen.grid, 0, 1).fg == (terminal.Color.Rgb { r: 160, g: 160, b: 160 })
+        assert terminal.cell_style(screen.grid, 0, 1).fg == (terminal.Color.Rgb { r: 88, g: 88, b: 88 })
         let _ = screen.present(1)
         toggle_hunk(mut s)?
         draw(mut s, mut screen, mut frame)
@@ -814,7 +841,7 @@ test "light unified hunk bar preserves large line numbers and note targets witho
     draw(mut s, mut screen, mut frame)
     for y in 1..3 {
         assert terminal.cell_text(screen.grid, 0, y) == "▎"
-        assert terminal.cell_style(screen.grid, 0, y).fg == (terminal.Color.Rgb { r: 96, g: 96, b: 96 })
+        assert terminal.cell_style(screen.grid, 0, y).fg == (terminal.Color.Rgb { r: 80, g: 80, b: 80 })
         assert terminal.cell_text(screen.grid, 1, y) == "1" && terminal.cell_text(screen.grid, 4, y) == "4"
     }
     assert terminal.cell_text(screen.grid, 5, 1) == " "
@@ -849,6 +876,7 @@ test "split margins separate clipped code from the next gutter and preserve wrap
         draw(mut s, mut screen, mut frame)
         assert terminal.cell_text(screen.grid, 46, 1) == " " && terminal.cell_text(screen.grid, 47, 1) == " "
         assert terminal.cell_text(screen.grid, 48, 1) == "▎"
+        assert terminal.cell_style(screen.grid, 39, 0).fg == (terminal.Color.Rgb { r: 160, g: 160, b: 160 })
         assert terminal.cell_text(screen.grid, 37, 0) == " " && terminal.cell_text(screen.grid, 38, 0) == " "
         if soft {
             assert terminal.cell_text(screen.grid, 45, 1) == "2"

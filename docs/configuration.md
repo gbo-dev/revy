@@ -12,6 +12,7 @@ theme = dark
 solid_background = false
 syntax_theme = gorgeousbox
 borders = false
+header_margin = false
 ```
 
 - `file_width` accepts `auto` or a fixed number of columns starting at 16. Auto fits the longest tree entry including indentation, with a minimum of 16 columns and a cap of 22% of the terminal or 36 columns, whichever is smaller. Folding directories keeps the width stable. Fixed widths are capped at half the terminal. The tree hides below 100 columns. Auto also hides it when the split would leave fewer than 40 source columns per side. A fixed width keeps the tree visible from 100 columns.
@@ -22,6 +23,7 @@ borders = false
 - `theme` accepts `dark` and `light`. Use `--light` or `--dark` to override it at launch.
 - `solid_background` defaults to `false` so Revy inherits the terminal background. Set it to `true` to paint the entire screen pure black (`#000000`) in dark mode or white (`#ffffff`) in light mode while preserving diff highlights. Window-wide opacity and monochrome terminals can override this.
 - `syntax_theme` defaults to `gorgeousbox`, which pairs GorgeousBox dark with Revy light. Choose `revy` for the original dark and light palettes or `terminal` for ANSI syntax colors. Press `T` to cycle through syntax themes for this session. Light mode cycles between Revy and Terminal because GorgeousBox shares the Revy light palette.
+- `header_margin` adds a blank row below the headings in the file tree, diff panes, pickers and review panels. It defaults to `false`. Short panels omit the margin to keep content visible.
 - `borders` draws a shared frame. The command-line flags `--borders` and `--no-borders` take precedence.
 
 Use one setting per line. Comments start with `#`. Invalid settings, unreadable files and files over 16 KiB produce a warning and fall back to defaults.

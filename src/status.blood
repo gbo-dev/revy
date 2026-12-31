@@ -85,7 +85,7 @@ priv fn read_picker(mut io: Console) -> Picker needs { std.sys.Process, std.os.L
     p
 }
 
-priv fn draw_picker(mut screen: terminal.Screen, p: Picker) {
+priv fn draw_picker(mut screen: terminal.Screen, p: Picker, layout: Layout = Layout {}) {
     terminal.clear(mut screen.grid)
     let w = screen.cols.to_u64()
     let rows = screen.rows.to_u64()
@@ -94,12 +94,13 @@ priv fn draw_picker(mut screen: terminal.Screen, p: Picker) {
     let top = (rows-h)/2
     let remote = if p.upstream.is_empty() { "no upstream" } else { p.upstream.clone() }
     put(mut screen.grid, 1, top, w-2, "Status   ${p.branch}   ${p.counts}   $remote", pen(6, terminal.ATTR_BOLD))
-    let visible = h-2
+    let gap = header_gap(layout, h)
+    let visible = h-2-gap
     let center = visible/2
     let start = std.num.min(std.num.max(p.selected, center)-center, std.num.max(p.rows.len(), visible)-visible)
     for i in start..std.num.min(p.rows.len(), start+visible) {
         let row = p.rows[i]
-        let y = top+1+i-start
+        let y = top+1+gap+i-start
         let active = i == p.selected
         let range = p.anchor > 0 && row >= std.num.min(p.anchor, p.rows[p.selected]) && row <= std.num.max(p.anchor, p.rows[p.selected])
         let style = if active { pen(0, terminal.ATTR_REVERSE) } else if range { plain(6) } else { plain(0) }
@@ -120,7 +121,7 @@ priv fn draw_picker(mut screen: terminal.Screen, p: Picker) {
             }
         }
     }
-    if p.rows.is_empty() { put(mut screen.grid, 1, top+1, w-1, "No matching commits", plain(8)) }
+    if p.rows.is_empty() { put(mut screen.grid, 1, top+1+gap, w-1, "No matching commits", plain(8)) }
     let count = if p.anchor == 0 || p.rows.is_empty() { 0 } else {
         let row = p.rows[p.selected]
         std.num.max(row, p.anchor)-std.num.min(row, p.anchor)+1
@@ -197,7 +198,7 @@ priv fn status_loop(mut s: Review, mut io: Console) -> Action needs { std.sys.Ho
             continue
         }
         if io.cancelled { io.cancelled = false; p.notice = "Git cancelled" }
-        draw_picker(mut io.screen, p)
+        draw_picker(mut io.screen, p, s.comparison.layout)
         if !present(mut io) { return .Error }
         if io.at == io.keys.len() { read_keys(mut io, 0) }
         if io.at == io.keys.len() { continue }
