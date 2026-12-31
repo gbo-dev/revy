@@ -4,7 +4,9 @@ Revy focuses on fast, keyboard-driven Git review. For a feature idea, describe t
 
 ## Reporting problems
 
-Include the Revy commit, operating system, terminal, terminal size, Git version and the shortest sequence of commands and keys that reproduces the problem. Describe what you expected and what appeared. Use a disposable repository or a redacted example. Screenshots and terminal logs can expose source code, local paths and review notes.
+For suspected vulnerabilities, follow the [security policy](SECURITY.md) before sharing details.
+
+Include the output of `revy --version`, the Revy commit, operating system, terminal, terminal size, Git version and the shortest sequence of commands and keys that reproduces the problem. Describe what you expected and what appeared. Use a disposable repository or a redacted example. Screenshots and terminal logs can expose source code, local paths and review notes.
 
 ## Working on the code
 
