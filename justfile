@@ -1,4 +1,4 @@
-blood := env("BLOOD", home_directory() + "/.blood/bin/blood")
+blood := env_var_or_default("BLOOD", home_directory() + "/.blood/bin/blood")
 
 # Show development commands.
 default:
@@ -16,7 +16,12 @@ run repo=invocation_directory(): build
 check:
     "{{blood}}" check
     "{{blood}}" test
-    "{{blood}}" lint
+    just lint
+
+# Reject unused definitions and growth in highly branched functions.
+lint:
+    "{{blood}}" lint --dead
+    "{{blood}}" map --hotspots --limit 1000 --json revy | python3 -B tests/complexity.py
 
 # Check for stable Blood releases without changing the toolchain.
 updates:
@@ -38,7 +43,15 @@ repeat-perf: build
     GIT_CONFIG_GLOBAL=/dev/null python3 -B tests/repeat_perf.py
 
 # Run correctness checks and enforce the performance requirements.
-verify: check perf repeat-perf editor-test viewed-test refresh-test cancel-test feedback-test
+verify: check perf repeat-perf integration
+
+# Exercise the release binary without machine-specific performance gates.
+integration: build
+    printf '%s\n' tests/*_test.py | GIT_CONFIG_GLOBAL=/dev/null xargs -n 1 -P 2 python3 -B
+
+# Check command-line output outside a Git repository.
+cli-test: build
+    python3 -B tests/cli_test.py
 
 # Check terminal handoff, line targeting, refresh and editor failure.
 editor-test: build

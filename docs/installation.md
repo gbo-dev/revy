@@ -1,6 +1,6 @@
 # Installation and development
 
-Revy targets macOS and Arch Linux. You need Git and a UTF-8 terminal to use it. To build from source, install [Blood](https://github.com/anomalyco/blood#get-started) and [just](https://just.systems/). The compiler version is pinned in [package.blood](../package.blood).
+Revy ships as source. It targets macOS and Arch Linux. You need Git and a UTF-8 terminal to use it. To build from source, install [Blood](https://github.com/anomalyco/blood#get-started) and [just](https://just.systems/). The compiler version is pinned in [package.blood](../package.blood).
 
 ## Build and try it
 
@@ -17,6 +17,7 @@ From the checkout root, install the pinned toolchain if needed, fetch the packag
 blood toolchain install 0.0.25
 blood pkg fetch
 just build
+./revy --version
 ./revy --help
 ./revy show
 ```
@@ -39,13 +40,17 @@ Installation replaces `~/.local/bin/revy`. Add the PATH line to your shell profi
 
 ## Development
 
-Run `just` to list recipes. Terminal tests and benchmarks need Python 3.9 or later and use only its standard library. They create temporary Git repositories and use a local remote for pull request tests.
+Run `just` to list recipes. Lint, terminal tests and benchmarks need Python 3.9 or later and use only its standard library. They create temporary Git repositories and use a local remote for pull request tests.
 
 | Command | What it checks |
 | --- | --- |
+| `just lint` | Blood warnings, dead code and [branching limits](../CONTRIBUTING.md#code-quality) |
 | `just check` | Compiler checks, Blood tests and lint |
+| `just integration` | CLI and terminal tests against the release build |
 | `just perf` | Release build against the [performance budgets](requirements.md) |
-| `just verify` | All of the above plus editor, review state, refresh, cancellation and feedback export tests |
+| `just verify` | All of the above plus repeat-review checks |
+
+GitHub Actions runs `just check integration repeat-perf` on Ubuntu and macOS on pushes to `main` unless only root Markdown files or files under `docs/` changed. You can also start it manually. Each runner caches Blood and its packages by platform, manifest and lockfile. Two workers run the integration scripts against one release build. Run `just verify` locally on an idle machine to enforce timing and resource budgets. CI builds the executable for testing and publishes no binaries.
 
 ## Profiling
 
