@@ -1,4 +1,4 @@
-blood := env_var_or_default("BLOOD", home_directory() + "/.blood/bin/blood")
+blood := env_var_or_default("BLOOD", env_var("HOME") + "/.blood/bin/blood")
 
 # Show development commands.
 default:
