@@ -24,9 +24,11 @@ just build
 
 `./revy show` opens the latest commit, even in a clean checkout. Press `q` to exit. To try your own changes without installing, run `just run /path/to/repository`. The target repository needs at least one commit.
 
-If the compiler reports a missing package provenance receipt, run `blood pkg fetch` from the checkout and retry. Repeat the fetch when the lockfile changes.
-
-Recipes use `~/.blood/bin/blood`. If Blood is installed elsewhere, set `export BLOOD="$(command -v blood)"`. You can also build without just using `blood build --release -o revy`.
+| Build issue | Action |
+| --- | --- |
+| Missing package provenance receipt or changed lockfile | Run `blood pkg fetch` from the checkout. |
+| Blood installed outside `~/.blood/bin` | Run `export BLOOD="$(command -v blood)"`. |
+| Building without just | Run `blood build --release -o revy`. |
 
 ## Install or remove
 
@@ -50,7 +52,7 @@ Run `just` to list recipes. Lint, terminal tests and benchmarks need Python 3.9 
 | `just perf` | Release build against the [performance budgets](requirements.md) |
 | `just verify` | All of the above plus repeat-review checks |
 
-GitHub Actions runs `just check integration repeat-perf` on Ubuntu and macOS on pushes to `main` unless only root Markdown files or files under `docs/` changed. You can also start it manually. Each runner caches Blood and its packages by platform, manifest and lockfile. Two workers run the integration scripts against one release build. Run `just verify` locally on an idle machine to enforce timing and resource budgets. CI builds the executable for testing and publishes no binaries.
+GitHub Actions runs `just check integration repeat-perf` on Ubuntu and macOS for pushes to `main`, skipping docs-only changes under `docs/` or in root Markdown files. Manual runs are available. CI publishes no binaries. Run `just verify` locally on an idle machine for timing and resource limits.
 
 ## Profiling
 
@@ -58,7 +60,7 @@ Run `just profile` or `python3 tests/perf.py --profile` after building. Each row
 
 On macOS the Revy and children columns sample CPU just before quit. Children include Git and toolchain discovery. The total includes shutdown. Each column reports its own median, so the two samples may not add up to the total.
 
-When PATH selects Apple's system Git launcher, Revy looks for Git under the active macOS developer tools link (`/var/db/xcode_select_link`). If that executable is unavailable or `DEVELOPER_DIR` is set, Revy asks `/usr/bin/xcrun --find git` and falls back to Git on PATH if discovery fails. Custom installations and wrappers take precedence as usual. To measure the remaining cost of discovery, compare with the developer toolchain already on PATH in a temporary environment.
+On macOS, custom Git installations and wrappers take precedence. For Apple’s system launcher, Revy checks the active developer tools link, tries `xcrun --find git` if needed or if `DEVELOPER_DIR` is set, then falls back to PATH. Compare discovery costs with the toolchain already on PATH.
 
 ```sh
 just profile
@@ -67,4 +69,10 @@ PATH="$(dirname "$(xcrun -f git)"):$PATH" just profile
 
 ## Compiler upgrades
 
-The project pins the compiler in package.blood and locks dependencies in package.lock. Run `just updates` for an on-demand update check. Run `(cd ~ && ~/.blood/bin/blood update)` to update the user default, then `just pin X.Y.Z` here to adopt and test that version. Keep both files together. If a release breaks the build, restore both files from the last working snapshot.
+| Task | Command |
+| --- | --- |
+| Check for updates | `just updates` |
+| Update your default compiler | `(cd ~ && ~/.blood/bin/blood update)` |
+| Adopt and test a release in this checkout | `just pin X.Y.Z` |
+
+Keep [package.blood](../package.blood) and [package.lock](../package.lock) together. If a release breaks the build, restore both from the last working snapshot.

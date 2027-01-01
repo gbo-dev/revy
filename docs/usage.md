@@ -25,14 +25,17 @@ For `show`, `A..B` and `A...B`, the footer shows abbreviated commit IDs. File ch
 
 ## Picking commits
 
-Run `revy status` to see the working tree and the latest 256 first-parent commits, newest first. The picker uses about half the terminal height and highlights subject prefixes like `view:` and `feat(cli):`. The header shows the current branch and its configured upstream, with Git’s ahead and behind counts. **Unpushed** means the commit is absent from the local upstream reference. Revy does not fetch. Without an upstream, all commits appear under **Recent**.
+`revy status` lists the working tree and up to 256 first-parent commits, newest first. The header shows the branch, upstream and ahead/behind counts. **Unpushed** uses the local upstream reference without fetching. With no upstream, all commits appear under **Recent**.
 
-- Move with `j/k` or the arrows. Use `g/G` for the first or last row. Enter opens the selected comparison.
-- Press `w` to open the working tree from any row.
-- Press `a` to review all unpushed commits in one combined diff, even beyond the 256 listed. It compares the merge base with the displayed tip, excluding working-tree edits and upstream-only changes.
-- Press Space on a commit, move to the other end of the range and press Enter. Both endpoints are included. Review oldest first with `>` and `<`.
-- Press `/` to filter by subject or hash prefix, then use the arrows and Enter. Filtering leaves intervening commits in a selected range.
-- Esc backs out of the diff to the picker after closing any active prompt, selection or expanded context. In the picker, Esc clears the filter or cancels a range. Press `r` to reload status or `q` to quit.
+| Keys | In the picker |
+| --- | --- |
+| `j/k`, arrows, `g/G` | Move, or jump to the first or last row. |
+| Enter / `w` | Open the selection / working tree. |
+| `a` | Compare the upstream merge base to the displayed tip, including unpushed commits beyond the list. |
+| Space, move, Enter | Review an inclusive range oldest first. Step with `>` and `<`. |
+| `/` | Filter by subject or hash prefix. Ranges still include hidden commits. |
+| Esc | Clear a filter or cancel a range. From the diff, close prompts, selections or expanded context first to return here. |
+| `r` / `q` | Reload status / quit. |
 
 ## Local data and remote access
 
@@ -106,23 +109,31 @@ Revy uses Git’s 50% similarity threshold and limits the exhaustive matching st
 
 ## Context
 
-Start with Git’s hunks. Press Enter to reveal up to ten more lines on either side of the current hunk, repeating as needed. Press `a` for the whole file. Press `a` again or Esc to collapse. The target source line stays visible even when it would otherwise be hidden. Revy keeps its screen position where space allows. `J` and `K` jump to the first source row of each original hunk, even with full context. When Git supplies a function or section name, the pane title shows it for the current hunk. Gaps show the next section beside the unchanged line count. The raw `@@` ranges stay hidden.
+| Key | Context shown |
+| --- | --- |
+| Enter | Reveal up to ten more lines on each side of the hunk. Repeat as needed. |
+| `a` | Show the whole file. Press again or use Esc to collapse. |
+| `J/K` | Jump to the first source row of the next or previous original hunk, even in full context. |
 
-The first expansion reads a full patch through Git and checks both object IDs against the displayed patch. If they differ, press `r` to refresh. Expansion leaves viewed marks tied to the original patch. Further expansions use the same snapshot until collapse, refresh or a file switch. If expansion exceeds the [patch limits](#oversized-patches), the current view stays open. Binary and mode-only changes have no text to expand.
+Revy keeps the target line visible. The title and gaps show Git’s section names when available. Expansion preserves the original viewed marks.
+
+On first expansion Revy checks both Git object IDs. If they changed, press `r`. The snapshot lasts until collapse, refresh or a file switch. [Oversized reads](#oversized-patches) leave the view intact. Binary and mode-only changes have no text to expand.
 
 ## Layout
 
-Revy chooses a layout from the space left after line numbers and borders. With default settings and three-digit gutters, 80 columns shows a unified diff, 96 shows two sides, and 120 or 160 adds the tree. Automatic layout reserves 40 source columns per side. Wider split views leave up to two blank columns between panes and one at the right edge. In unified view a replacement shows the removed line immediately above its addition. Unchanged lines appear once with their new number. Wrapping works in all layouts.
+Automatic layout reserves 40 source columns per side after gutters and borders. With default [pane widths](configuration.md#pane-widths) and three-digit line numbers, expect these layouts.
 
-A separator counts omitted lines between disconnected ranges. It anchors to the next visible source row. Enter reveals context and the count shrinks as the gap closes. The display map for unified lines, wrapping and separators is limited to 200,000 screen rows. Over that limit Revy drops wrapping, then falls back to split rows without separators if necessary.
+| Terminal width | Layout |
+| --- | --- |
+| 80 columns | Unified. Removals precede additions. Unchanged lines appear once with their new number. |
+| 96 columns | Old and New side by side. |
+| 120 or 160 columns | File tree beside the split diff. |
 
-Vertical motions scroll the diff immediately without a row cursor. After scrolling, the first visible row anchors `e` and Enter. Hunk jumps and search matches set their own target. Use search to target an exact line on a short page. Wrapped searches reveal the matching part of the line. In split and unified views, notes and line selections start on the matching side. If both sides match, Revy prefers the new side.
+Separators count omitted lines and point to the next visible row. Enter reveals more context. Above 200,000 screen rows, Revy drops wrapping, then uses split rows without separators if needed.
 
-Red and green line numbers and backgrounds distinguish deletions and additions. The code starts directly after the gutter. A stronger tint marks inline changes. Color terminals omit the change signs in both unified and split views. Monochrome terminals keep them. The default pairs GorgeousBox syntax with Lumen-inspired diff colors. Press `T` to cycle through GorgeousBox, Revy and Terminal. The footer names the selected theme. This keeps your background mode and leaves the [startup settings](configuration.md) unchanged.
+Scrolling makes the first visible row the target for `e` and Enter. Hunk jumps and searches set their own target. Search reveals wrapped matches and selects the matching side for notes and selections, preferring New on ties.
 
-Adjust the [pane widths and compact folders](configuration.md) in the optional user config. Long paths drop leading directories first, as in `…/module/one.go`. A long filename gets a middle ellipsis to keep the extension visible. Panes are borderless by default. Use `revy --borders` for a frame with shared edges around the file tree and diff panes.
-
-Press `1` to focus the file tree. Move with `j` and `k` to preview a file or highlight a directory. Enter folds or opens a directory and `-` toggles the entire tree. Folding leaves the current patch open. File jumps and picker results reveal their parent folders. The tree keeps folds across refreshes and shows Git status alongside viewed marks. Press `2` to return to the diff.
+Press `1` to browse the tree with `j/k`. Enter toggles a directory and `-` toggles the whole tree. Folds survive refreshes. File jumps reveal parent folders. Press `2` to return to the diff. Long paths lose leading directories first, then the filename shortens in the middle to preserve its extension.
 
 ### File and review totals
 
@@ -132,11 +143,17 @@ The footer shows the branch or revision, selected path, additions, deletions, hu
 
 ### Reading the diff
 
-Each gutter shows its own source line number. Replacement blocks of up to 24 rows align by similarity, ignoring indentation for matching. A 16,384-comparison budget per patch bounds this work. Larger blocks pair by order. Arrows mark unique matching runs of two or more removed and added lines within a file, with a 256 KiB comparison limit. On visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line and highlights individual edits around shared words. Similar ASCII pairs can fall back to highlighting one changed span.
+| Cue | Meaning |
+| --- | --- |
+| Red / green gutter and background | Removed / added source lines. Monochrome terminals use `-` and `+`. |
+| Gutter dot | No line on this side. |
+| Stronger tint or underline | Edits within a line. Press `T` to cycle [syntax themes](configuration.md#gorgeousbox). |
+| Arrows | Unique runs of at least two lines moved within the file (256 KiB comparison limit). |
+| `‹` / `›` | Hidden text. Pan with `h/l` or wrap with `w` or `--wrap`. |
 
-The `‹` and `›` markers show which edges hide text. Pan with `h` and `l`. Use `w` or `--wrap` for soft wrapping. Both sides advance together, with line numbers only on the first screen row. Wrap falls back to clipping above 8 MiB of projected text or 200,000 screen rows. Paths must be UTF-8. Returning from the editor refreshes the review.
+Wrapping advances both sides together and numbers only the first screen row. Above 8 MiB of projected text or 200,000 screen rows, lines clip instead. Paths must be UTF-8.
 
-A gutter dot marks the missing side of an addition or deletion. Missing sides and unchanged lines use the [configured background](configuration.md). In monochrome terminals, `+` and `-` appear beside changed line numbers and underlines identify edits within the line.
+Revy aligns replacements by similarity, ignoring indentation, up to 24 rows and 16,384 comparisons per patch. Larger blocks pair by order. For visible pairs up to 512 bytes per side, Revy compares up to 32 tokens per line. Similar ASCII pairs can fall back to one highlighted span.
 
 ## Cancelling Git
 
@@ -154,9 +171,14 @@ If the path leaves the comparison, **No longer in diff** appears. Its last patch
 
 ## Finding changes
 
-Type `/` and a literal, case-sensitive query. Matches on screen light up as you type. Press Enter to find the first match starting at the top of the pane. Search includes both sides and context lines, skips patch headers and wraps around the review. Multiple hits on a row share one stop. Press `n` or `N` to continue. Revy checks other patches on demand, so a miss can require one Git invocation per remaining file. Esc can interrupt the scan even while Git is reading a patch.
+| Find | Start | Navigate |
+| --- | --- | --- |
+| Literal, case-sensitive text | `/`, type, Enter | Start at the top of the pane. `n/N` move between matching rows and wrap across files. |
+| Changed path | `f` or Ctrl+p, then type letters in order | Ctrl+n / Ctrl+p or arrows move. Enter opens the file. |
 
-Press `f` or Ctrl+p and type part of a path. Letters must appear in order. For example, `rvw` matches `src/review.go`. The picker ignores ASCII case and favors filename matches, consecutive letters and word starts. Move with Ctrl+n / Ctrl+p or the arrow keys. Enter opens the selection and Esc returns to the diff.
+Text search highlights visible hits as you type. It includes both sides and context, skips headers and stops once per row. A miss can cost one Git read per remaining file. Esc cancels either search.
+
+Path search ignores ASCII case and favors filenames, consecutive letters and word starts. For example, `rvw` matches `src/review.go`.
 
 ## Oversized patches
 
@@ -168,11 +190,15 @@ You can still navigate to other files. Revy blocks marks and notes on an oversiz
 
 ## Local notes
 
-Press `i` at a hunk, search result or the first visible line. A diamond marks the target and the prompt shows the side and source line. While the prompt is empty, move with ↑/↓ and choose old or new with ←/→. Typing locks the location. Enter saves and Esc cancels. Clear the text and press Enter to delete.
+| Task | Keys |
+| --- | --- |
+| Add a note | Press `i` at a hunk, search result or first visible line. A diamond marks the target. |
+| Adjust the target | Before typing, use ↑/↓ for the line and ←/→ for the side. Each side can have its own note. |
+| Use Vim motions | Press `V`, move with `j/k` and `h/l`, then press `i` at the endpoint. |
+| Save / cancel / delete | Enter / Esc / clear the text and press Enter. |
+| Browse this patch | Press `I`, move with `j/k`, then Enter to jump or `i` to edit. |
 
-For Vim-style movement, press `V`, use `j/k` and `h/l`, then press `i` to comment on the endpoint. Press `a` first to reach unchanged lines elsewhere in the file. A replacement can have separate old and new comments. Existing notes that stored both coordinates open on the new side.
-
-Press `I` to browse the current file’s notes. Move with `j/k`, press Enter to jump or `i` to edit. Expand full context if the target is outside the visible patch. Use ALL for notes on files showing a since-viewed diff.
+Use `a` for lines outside the visible patch and ALL for files showing a since-viewed diff.
 
 Notes are plain text stored locally in the review state directory under `notes/`, keyed by file and exact patch. Reopening the same patch restores its notes. Different versions keep separate notes. Each patch has a 64 KiB limit. Marking a file viewed keeps its notes. PR mode never publishes them.
 
@@ -204,43 +230,45 @@ Copy uses the terminal clipboard protocol. The terminal must allow OSC 52 writes
 
 ## Viewed files
 
-In a file with multiple hunks, the bar beside the active hunk is gray when unreviewed and green when viewed. Use `J/K` to move between hunks. Press `m` to mark the active hunk viewed and jump to the next unreviewed hunk, wrapping once. Pressing `m` on a green hunk clears just that mark and stays there. The file tree shows ◐ for partial progress and ✓ when the last outstanding hunk is marked. The cursor stays on that final hunk. Extra lines revealed outside the original hunks can receive notes but cannot mark a hunk.
+A mark belongs to an exact patch at a path. Review a commit, then open **All unpushed**. Identical patches keep their progress. A larger combined patch starts unread. If you mark it and it changes again, **All unpushed** shows a warning while the original commit keeps its checkmark.
 
-Press `u` to undo a mark made with `m`, `v` or Space. Undo returns to the affected file or hunk and restores partial progress, including after marking a whole file viewed. It also rolls back a review checkpoint completed by that mark. Press `u` repeatedly to step back. Notes are independent.
+| Tree mark | Meaning |
+| --- | --- |
+| Dot | Saved progress still needs checking. |
+| ◐ | Some hunks viewed. |
+| ✓ | Whole patch viewed. Only verified whole files count toward completion. |
+| Yellow `!` | You marked a different patch in this comparison. Older records without comparison information cannot trigger this warning. |
+| Red `!` | [Oversized patch](#oversized-patches). |
 
-Undo keeps up to 32 changes in memory, with separate 4 MiB budgets for previous checkpoint text and mark records. Refreshing successfully, changing stack commits or quitting clears the history. Revy checks the patch identity and saved record before restoring a mark. A changed record or a different patch blocks undo.
+| Key | Effect on progress |
+| --- | --- |
+| `m` | Mark the active gray hunk and jump to the next unread one, wrapping once. Stay on the last one. On green, clear that mark and stay. |
+| `o` | Skip to the next unread original hunk without marking. Expanded lines can take notes but cannot mark a hunk. |
+| `v` | Toggle the whole patch wherever that exact version appears. |
+| Space / `O` | Mark and advance / advance without marking. Both prioritize changed files, then unread and partial files, wrapping in file order. |
+| `u` | Undo a mark, return to its file or hunk and restore partial progress and any previous checkpoint. Notes stay intact. |
+| `r` or `R` | Refresh the list, load the active patch and recheck all saved marks. New files start unread. Removed paths leave the count. |
 
-Whole-file and hunk marks persist across restarts. Revy remembers exact patches for each path, keeping the most recently marked versions within 1 MiB per path. Returning to a saved patch restores its progress even if you reviewed it in a different comparison.
+**Verification.** Startup reads only the active patch. Refresh checks up to 32 tracked paths per Git read, retries smaller batches above patch limits and checks renames and untracked paths individually. Oversized files stay unverified. Space and `O` check remaining batches as needed. Esc preserves completed results and leaves dots on unchecked files. If files change during verification, refresh again.
 
-Use `o` to skip reviewed hunks without changing any marks. It follows the original hunk boundaries even in expanded context. If only the current hunk remains or all hunks are viewed, the footer says so and the pane stays put. Use `O` to move between files.
+**Undo.** Revy keeps up to 32 changes in memory, allowing 4 MiB each for checkpoint text and mark records. Successful refresh, switching stack commits and quitting clear undo history. A changed patch or record blocks undo. A failed save keeps the current file open.
 
-The footer counts only verified whole files. Space and `O` prioritize known changes, then unread and partially viewed files, wrapping in file order. When only unchecked marks remain, Revy checks batches until it finds work or reports completion. Esc stops the check. A failed save keeps the current file open. Use Ctrl+j/k for ordinary file order.
-
-After another editing pass, press `r` to refresh the file list and check every saved mark. The footer reports viewed, changed, partial and unread files. Press `O` to visit unreviewed changes. New paths start unread. A path that left the comparison no longer contributes to the count.
-
-Revy checks up to 32 tracked paths per Git read. It retries smaller groups above either patch limit and checks renames and untracked files individually. A single oversized patch stays unverified and checking continues with the remaining files. Esc stops verification. Completed batches keep their results and unchecked files retain their dots. If a file changes during a batch, press `r` again. The results describe the patches Git read. Files can change again before the check finishes. Ordinary startup loads only the active patch. Both `r` and its alias `R` load that patch first and then verify saved marks in interruptible batches.
-
-Press `v` to mark the displayed patch viewed or clear its mark everywhere that exact patch appears. A dot means Revy still needs to check saved progress. Once checked, ✓ and ◐ mean an exact whole-file or partial match. A yellow `!` means you marked a different patch in this comparison. Otherwise the file starts unread.
-
-For example, after reviewing a commit, open **All unpushed**. Identical patches keep their marks. A larger combined patch starts unread. Mark it viewed, then add another commit that changes it, and Revy shows `!` in **All unpushed**. The original commit keeps its checkmark. Press `r` or `R` to recheck marks.
-
-Marks from older versions still apply to exact matches. They have no comparison information, so they cannot trigger a change warning on their own.
-
-State is local to the directory you launched from. Opening a subdirectory starts a separate review. Marks persist under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. No marks are sent to a hosting service.
+**Storage.** Marks survive restarts under `$XDG_STATE_HOME/revy/viewed` on Linux and macOS. An unset, empty or relative base falls back to `~/.local/state`. Each launch directory has separate history, keeping the newest marks within 1 MiB per path.
 
 ### Review rounds
 
-If a manual refresh finds no changes, press `Esc` to revisit the last displayed patch read-only. Scroll or jump between hunks with `J/K`. Press `Esc` again for the clean screen, `r` to retry or `q` to quit. Watch mode picks up new changes automatically. Empty commits in a stack keep `<` and `>` available.
+Mark every working-tree file viewed and leave Revy open. After another edit, press `r` to reload and check marks, then `d` to compare rounds. Refresh alone keeps the current mode.
 
-Press `r` to refresh without switching modes. If the footer shows **ALL**, you already have the full comparison. **ROUND** compares against your last completed review in this session. Opening Revy alone creates no checkpoint.
+| Mode | What you see |
+| --- | --- |
+| Blue **ALL** | Full Git comparison. Use this for context expansion, hunk marks and notes. |
+| Amber **ROUND** | Previously reviewed text on the left and current text on the right. **Full patch** indicates a new file or missing snapshot. |
 
-Finish a working-tree review with Space or `v` and leave Revy open. When every file is marked viewed, Revy keeps the available reviewed text as a checkpoint. After another editing pass, press `r` to refresh and recheck marks, then `d` to switch from the blue **ALL** badge to the amber **ROUND** badge.
+In ROUND, verified files stay dimmed. Ctrl+j/k, tree navigation and text search skip them. Open one explicitly with `f`. Space accepts the whole current patch. The checkpoint advances when every file is viewed again. Reverted paths that leave the comparison disappear. Tree and scope totals and the final check always cover the full comparison.
 
-In ROUND, checked files stay visible and dimmed. Ctrl+j/k, file-tree movement and cross-file text search skip verified files. Use the file finder to inspect one explicitly. A changed file with a checkpoint shows its previously reviewed text on the left and the latest version on the right. New files and files without usable snapshots show **Full patch**. Space accepts the whole current patch and moves to the next unreviewed file. The checkpoint advances only when every file is reviewed again.
+Press `d` or Esc outside prompts and searches to restore ALL and the original scroll position. After a clean manual refresh, Esc revisits the last patch read-only. Press Esc again to return, `r` to retry or `q` to quit. Watch mode picks up new changes automatically. Empty stack commits still allow `<` and `>`.
 
-Press `d` (or Esc with no active prompt or search) to return to ALL and restore the active file’s original diff and scroll position. Context expansion, hunk marking and notes use that full diff. The tree, scope totals and final check always cover the current Git comparison. A file that completely disappears from that comparison, such as a reverted edit, has no row in ROUND.
-
-The prototype holds the completed round and the next round in memory. Each set retains up to 128 recent text snapshots, 256 KiB per file and 4 MiB of text total. Only text captured when marking a file viewed in this process is available. Closing Revy discards it. Saved marks survive a restart. Historical comparisons, binary files, symlinks, deletions and files whose bytes differ from Git’s blob have no text snapshot.
+**Snapshot limits.** The completed and incoming rounds each hold up to 128 recent snapshots, 256 KiB per file and 4 MiB total. Only text captured when marking in this session is available. Quitting discards snapshots and keeps saved marks. Historical comparisons, binaries, symlinks, deletions and files differing from Git’s blob have no snapshot.
 
 ## Final review check
 
@@ -248,7 +276,14 @@ Press `F` before finishing. The report shows the comparison, UTC completion time
 
 The check lists the current comparison and reads every patch, including files without marks. It flags new and removed paths, differences from the open patch, moved references and changes detected during the check. It distinguishes binary, mode-only and empty files from failed reads, incomplete hunks and oversized patches. Binary and mode-only changes remain listed even if marked viewed.
 
-Working-tree checks resolve the base at check time and compare it with the last refresh. Historical checks use the pinned commits and check whether local names still resolve to them. Stack checks cover the selected commit and compare the local first-parent list. PR checks use the local base and cached pull ref without contacting the remote. Reopen a stack or PR to update its snapshot.
+| Comparison | What Revy checks |
+| --- | --- |
+| Working tree | Resolve the base again and compare with the last refresh. |
+| Historical | Read pinned commits and check whether local names still point to them. |
+| Stack | Check the selected commit and compare the local first-parent list. |
+| PR | Use the local base and cached pull ref without fetching. |
+
+Reopen a stack or PR to update its snapshot.
 
 Results describe local observations during the check. A file or reference can change again. Revy never approves changes automatically.
 

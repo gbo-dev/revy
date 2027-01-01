@@ -1,19 +1,12 @@
 # Review plan
 
-**Review the code you ship.** Revy is a fast, local diff viewer for people responsible for the code they ship. As agents take on more implementation work, the reviewer still decides whether a change is ready. Make it cheap to gather the evidence that decision needs.
+Revy should make the **second review** easy. Say you reviewed 24 files and left two notes. An agent edits three of those files and adds a fourth. Revy should take you to those four files, show what changed and keep the full comparison within reach.
 
-The opportunity is the **second review**. Imagine reviewing 24 files, leaving two notes and asking an agent for corrections. It edits three files you already read and adds a fourth. When you return, Revy should take you straight to those four files, explain what changed and keep the full comparison within reach.
-
-This is a proposed direction. Prototype the workflow before committing to commands, layouts or storage formats. See [usage](usage.md) for what works today.
+Prototype these proposals before choosing commands, layouts or storage formats. See [usage](usage.md) for current behavior.
 
 ## What a reviewer needs to know
 
-1. Did the change accomplish what I asked for?
-2. Did anything else change?
-3. What do I need to inspect before I can take responsibility for this?
-4. What changed since I last looked?
-
-Support different levels of scrutiny in one keyboard-driven interface. Let the reviewer decide how much evidence is enough.
+Did the change meet the request? What else changed, especially since the last pass? What still needs inspection?
 
 | Review | Starting point | Useful outcome |
 | --- | --- | --- |
@@ -33,27 +26,19 @@ A viewed mark records a human action. Revalidation checks whether the patch stil
 
 Protect the [performance budgets](requirements.md) throughout. Prioritize progress, revalidation and responsive rendering over new integrations. The milestones describe useful increments and can overlap.
 
-## 2. Repeat review
+## Constraints and limitations
 
-### Assess background checks
-
-Consider bounded idle verification only if the explicit check leaves too much waiting in real reviews. Preserve lazy startup and foreground responsiveness. Avoid periodic Git polling.
-
-## Safety and performance
-
-Preserve the [local review pipeline](architecture.md). Keep literal Git paths, disabled external diff and text conversion, escaped terminal controls, explicit editor handoff, atomic viewed marks and recovery to the last usable review. Keep source text out of persisted progress fingerprints.
-
-## Limitations
-
-Patch parsing and syntax highlighting run on the UI thread. Long lines clip unless wrapping is enabled, and unrelated replacements can pair by position. Syntax state starts fresh at each hunk. Git metadata changes alone require manual refresh.
+| Area | Design constraint or current limit |
+| --- | --- |
+| Repeat review | Consider bounded idle checks only if explicit verification causes delays. Preserve lazy startup and avoid periodic Git polling. |
+| [Local review](architecture.md) | Use literal Git paths, disable external diff and text conversion, escape terminal controls and require explicit editor handoff. |
+| Recovery | Save marks atomically, keep source text out of fingerprints and retain the last usable review on failure. |
+| Rendering | Parsing and highlighting run on the UI thread. Syntax state resets per hunk. Unrelated replacements can pair by position. Long lines clip unless wrapped. |
+| Refresh | Git metadata changes alone need a manual refresh. |
 
 ## Formal verification after the core features settle
 
-Extend the model only where a sequence can silently lose work or misrepresent review progress.
-
-| When ready | Property to check |
-| --- | --- |
-| Remote drafts | A changed revision or missing anchor cannot silently move a comment to another side or line. |
+Model sequences that could silently lose work or misrepresent progress. For remote drafts, check that a changed revision or missing anchor cannot silently move a comment to another side or line.
 
 Use generated patch examples for source coordinates and terminal escaping. Keep real Git, editor handoff and watcher behavior in terminal tests. Measure resource limits with the benchmark. These checks cover behavior outside the state models.
 

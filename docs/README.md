@@ -1,14 +1,19 @@
 # Revy documentation
 
-[Build and install Revy](installation.md) · [Commands and shortcuts](usage.md) · [Configure the viewer](configuration.md) · [Glossary](glossary.md)
+[Install Revy](installation.md) and run `revy` from your repository. Use the [glossary](glossary.md) to identify parts of the screen and [configuration](configuration.md) to adjust the layout and editor.
 
 ## Review a change
 
-1. **Choose a comparison.** Run `revy` for local edits or `revy show` for the latest commit. See [comparison commands](usage.md#reviewing-git-changes) for branches, stacks and pull requests.
-2. **Find a starting point.** Press `S` for the [scope overview](usage.md#scope-overview), `f` to find a file or `/` to [search across patches](usage.md#finding-changes).
-3. **Read and annotate.** Scroll with `j/k`, jump between hunks with `J/K` and press Enter for [more context](usage.md#context). Press `i` to [leave a note](usage.md#local-notes) and `b` to [copy or print feedback](usage.md#review-feedback).
-4. **Save progress.** Mark a hunk with `m` or a file with Space. Press `u` to undo a mark. [Saved marks](usage.md#viewed-files) apply to the exact patch and survive a restart.
-5. **Check the result.** Press `F` for a [read-only report](usage.md#final-review-check). If files changed, refresh with `r` and press `O` to visit the next unreviewed file.
+| Task | Start here |
+| --- | --- |
+| [Choose a comparison](usage.md#reviewing-git-changes) | `revy` for local edits or `revy show` for the latest commit. |
+| Find changes | `S` for [scope](usage.md#scope-overview), `f` for files or `/` to [search patches](usage.md#finding-changes). |
+| [Read the diff](usage.md#context) | Scroll with `j/k`, jump between hunks with `J/K` and expand with Enter. |
+| Leave feedback | `i` to [add a note](usage.md#local-notes), `b` to [copy or print notes](usage.md#review-feedback). |
+| [Save progress](usage.md#viewed-files) | `m` for a hunk, Space for a file and `u` to undo. |
+| [Check the result](usage.md#final-review-check) | `F` for a report, `r` to refresh and `O` for the next unreviewed file. |
+
+Press `?` for [keyboard shortcuts](usage.md#keyboard-shortcuts).
 
 ## Follow another editing pass
 

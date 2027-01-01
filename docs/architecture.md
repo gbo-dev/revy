@@ -6,7 +6,14 @@ Revy is a local terminal application written in [Blood](adr/language.md). A [rev
 
 [Command-line options](../src/cli.blood) or the [status picker](../src/status.blood) select a comparison. The [Git CLI](adr/git-cli.md) resolves revisions and lists changed files. Revy loads the selected patch on demand so startup work stays small on large branches. A [rename](adr/rename-detection.md) retains both paths, with the destination used for navigation.
 
-Ordinary startup borrows the terminal descriptors during discovery. Enter raw mode and allocate the full grid when a review is ready, or when a Git read takes 100 ms and needs a cancellable progress frame. A fast clean launch writes only `No changes`. Watch mode enters immediately because an empty review remains interactive.
+During discovery Revy borrows the terminal descriptors. It enters raw mode and allocates the grid according to the launch path.
+
+| Launch | First display |
+| --- | --- |
+| Fast, clean checkout | Print `No changes` and exit without allocating the grid. |
+| Changes found | Open the review when ready. |
+| Git read reaches 100 ms | Show cancellable progress. |
+| Watch mode | Open immediately, even when clean. |
 
 ## Display a file
 

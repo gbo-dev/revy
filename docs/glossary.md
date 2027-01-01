@@ -18,8 +18,10 @@
 
 ## During review
 
-A **comparison** is the set of changes you chose to review. A **patch** is one file’s changes. A **hunk** groups nearby changes with surrounding unchanged lines, called **context**.
-
-A [viewed mark](usage.md#viewed-files) records progress on an exact patch. A partially viewed file has some hunks marked. A changed file has a different patch than the one you marked in this comparison.
-
-A [review round](usage.md#review-rounds) ends when you mark every file viewed. **ALL** shows the full comparison. **ROUND** shows edits since the last completed round where Revy still has the earlier text.
+| Term | Meaning |
+| --- | --- |
+| Comparison | All the changes you chose to review. |
+| Patch | One file’s changes. |
+| Hunk | Nearby changes grouped with surrounding unchanged lines (context). |
+| [Viewed mark](usage.md#viewed-files) | Progress on an exact patch. Partial means some hunks are marked. Changed means the patch differs from one you marked in this comparison. |
+| [Review round](usage.md#review-rounds) | A pass ends when every file is marked viewed. **ALL** shows the full comparison. **ROUND** shows later edits where earlier text is available. |
