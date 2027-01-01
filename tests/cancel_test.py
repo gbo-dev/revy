@@ -40,6 +40,14 @@ with tempfile.TemporaryDirectory() as directory:
     wrapper.write_text("""#!/bin/sh
 if test -s "$GATE"; then
     case "$(cat "$GATE")" in
+        empty)
+            for arg do
+                if test "$arg" = --full-index; then
+                    echo "$$" >> "$IDS"
+                    exit 0
+                fi
+            done
+            exec "$REAL_GIT" "$@" ;;
         round)
             for arg do
                 if test "$arg" = -; then
@@ -69,6 +77,18 @@ exec "$REAL_GIT" "$@"
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
     proc = subprocess.Popen([EXE], cwd=root, env=env, stdin=slave, stdout=slave, stderr=slave)
     try:
+        read_until(master, b"FIRST_SOURCE")
+        # A second empty patch must stop the automatic refresh.
+        gate.write_text("empty")
+        os.write(master, b"\x0a")
+        read_until(master, b"Git returned an empty diff")
+        assert len(ids.read_text().splitlines()) == 2
+        os.write(master, b"v")
+        read_until(master, b"Nothing to mark")
+        gate.unlink()
+        os.write(master, b"r")
+        read_until(master, b"OTHER_TARGET")
+        os.write(master, b"\x0b")
         read_until(master, b"FIRST_SOURCE")
         for keys in [b"a", b"\r", b"r", b"\x0a", b"fb.txt\r", b"/TARGET\r"]:
             ids.write_text("")

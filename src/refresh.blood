@@ -10,7 +10,19 @@ priv fn select_refresh(s: Review, mut next: Review) {
     }
 }
 
+priv fn needs_relist(s: Review) -> bool {
+    s.comparison.worktree && !s.files.is_empty() && s.patch_id.is_empty() && shown_mark(s) != .Oversized
+}
+
+// The worktree can change between listing paths and reading the selected patch.
+// Retry once, even if the second list still contains the same path.
 priv fn refreshed(s: Review, line: u64, mut io: Console) -> Review needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
+    let next = read_review(s, line, mut io)?
+    if needs_relist(next) { return read_review(next, 1, mut io)? }
+    next
+}
+
+priv fn read_review(s: Review, line: u64, mut io: Console) -> Review needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } fails { std.sys.IoError, std.sys.Nonzero } {
     let totals = Totals {}
     let comparison = s.comparison.clone()
     let badge = pin_history(mut comparison, mut io)?

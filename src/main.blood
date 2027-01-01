@@ -603,8 +603,15 @@ priv fn turn(mut s: Review, mut io: Console, due: u64) -> Action needs { std.sys
 
 priv fn open_file(mut s: Review, file: u64, mut io: Console) needs { std.sys.Process, std.sys.Fs, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
     load(mut s, file, mut io) catch {
-        std.sys.IoError { path: "rename changed", .. } => { s.notice = "Rename changed. Press r to refresh" },
-        std.sys.IoError { .. } => { s.notice = "Cannot open file" },
-        std.sys.Nonzero { .. } => { s.notice = "Git failed to load file" }
+        std.sys.IoError { path: "rename changed", .. } => { s.notice = "Rename changed. Press r to refresh"; return },
+        std.sys.IoError { .. } => { s.notice = "Cannot open file"; return },
+        std.sys.Nonzero { .. } => { s.notice = "Git failed to load file"; return }
+    }
+    if needs_relist(s) {
+        let next = read_review(s, 1, mut io) catch {
+            std.sys.IoError { .. } => { s.notice = "Refresh failed. Press r to retry"; return },
+            std.sys.Nonzero { .. } => { s.notice = "Git refresh failed. Press r to retry"; return }
+        }
+        publish_refresh(mut s, .Some(move next))
     }
 }

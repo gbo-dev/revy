@@ -67,6 +67,27 @@ with tempfile.TemporaryDirectory() as directory:
     finally:
         os.close(master)
         os.close(slave)
+    # The second path disappears from the diff between listing and opening it.
+    first = root / "first.txt"
+    first.write_text("STILL_CHANGED\n")
+    git("add", "first.txt")
+    last = root / "z.txt"
+    last.write_text("NEXT_REMAINING\n")
+    file.write_text("TEMPORARY\n")
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        file.write_text("COMMITTED\n")
+        os.write(fd, b"\x0a")
+        read_until(fd, b"NEXT_REMAINING")
+    last.unlink()
+    file.write_text("TEMPORARY\n")
+    with viewer(root) as fd:
+        read_until(fd, b"q quit")
+        file.write_text("COMMITTED\n")
+        git("restore", "--staged", "first.txt")
+        first.unlink()
+        os.write(fd, b"\x0a")
+        read_until(fd, b"No changes")
     (root / "only.txt").write_text("ONLY_UNTRACKED\n")
     with viewer(root) as fd:
         read_until(fd, b"ONLY_UNTRACKED")

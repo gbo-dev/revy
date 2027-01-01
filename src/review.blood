@@ -152,7 +152,9 @@ priv fn project(patch: str) -> Vec<Row> {
     if block != std.u64.MAX { align_block(mut rows, block, mut budget) }
     mark_moves(mut rows)
     if rows.is_empty() {
-        let message = if patch.contains("\nrename from ") { "Renamed without content changes" } else { "No patch available" }
+        let message = if patch.is_empty() { "Git returned an empty diff. Press r to retry" }
+                      else if patch.contains("\nrename from ") { "Renamed without content changes" }
+                      else { "Cannot display this patch. Inspect it in Git" }
         rows.push(Row { left: message, marker: true })
     }
     rows
@@ -231,9 +233,9 @@ priv fn display_patch(mut s: Review, patch: str, move rows: Vec<Row>, oversized:
     s.identity = identity(patch)
     s.sections = hunk_sections(patch)
     s.progress = ""
-    if oversized {
+    if patch.is_empty() {
         s.patch_id = ""
-        s.files[s.file].mark = .Oversized
+        s.files[s.file].mark = if oversized { .Oversized } else { .Unread }
         set_rows(mut s, move rows)
         return
     }
@@ -298,6 +300,11 @@ priv fn navigate(mut s: Review, key: u32) {
             if s.rows[i].hunk_start { s.cursor = i; s.top = i; break }
         }
     }
+}
+
+test "unrecognized Git output is distinct from a vanished change" {
+    let rows = project("diff --git a/file b/file\nunknown metadata\n")
+    assert rows[0].marker && rows[0].left == "Cannot display this patch. Inspect it in Git"
 }
 
 test "uneven replacements preserve both sides before the next hunk" {

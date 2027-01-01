@@ -137,7 +137,9 @@ Press `1` to browse the tree with `j/k`. Enter toggles a directory and `-` toggl
 
 ### File and review totals
 
-Revy loads one patch when you open a file. The file list appears from 100 columns when the [layout settings](configuration.md) allow it. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines.
+Revy loads one patch when you open a file. If Git returns an empty patch in a working-tree comparison, Revy refreshes once. It keeps the selected path when possible, moves to the nearest remaining file if the path disappeared, or shows “No changes” if the list is empty.
+
+The file list appears from 100 columns when the [layout settings](configuration.md) allow it. Its title shows aggregate additions and deletions when space permits. A tilde marks incomplete totals. Untracked counting covers up to 128 regular files and 1 MiB per refresh. Binary files contribute no lines.
 
 The footer shows the branch or revision, selected path, additions, deletions, hunk position, context mode and viewed state on wider terminals. As space tightens, the context mode and hunk counter give way to the path. When space permits, the footer also shows watch status and the number of files with changed review marks. Warnings take priority over the normal footer.
 
